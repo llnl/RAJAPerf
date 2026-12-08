@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -51,6 +52,8 @@ __global__ void deldotvec2d(Real_ptr div,
 template < size_t block_size >
 void DEL_DOT_VEC_2D::runCudaVariantImpl(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
   const Index_type iend = m_domain->n_real_zones;
@@ -62,8 +65,10 @@ void DEL_DOT_VEC_2D::runCudaVariantImpl(VariantID vid)
   if ( vid == Base_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("DEL_DOT_VEC_2D_1");
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
       constexpr size_t shmem = 0;
 
@@ -78,6 +83,7 @@ void DEL_DOT_VEC_2D::runCudaVariantImpl(VariantID vid)
                           real_zones,
                           half, ptiny,
                           iend );
+      RP_CALI_SUBKERNEL_END("DEL_DOT_VEC_2D_1");
 
     }
     stopTimer();
@@ -85,8 +91,10 @@ void DEL_DOT_VEC_2D::runCudaVariantImpl(VariantID vid)
   } else if ( vid == Lambda_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("DEL_DOT_VEC_2D_1");
       auto deldotvec2d_lambda = [=] __device__ (Index_type ii) {
         DEL_DOT_VEC_2D_BODY_INDEX;
         DEL_DOT_VEC_2D_BODY;
@@ -101,6 +109,7 @@ void DEL_DOT_VEC_2D::runCudaVariantImpl(VariantID vid)
                           shmem, res.get_stream(),
                           ibegin, iend,
                           deldotvec2d_lambda );
+      RP_CALI_SUBKERNEL_END("DEL_DOT_VEC_2D_1");
 
     }
     stopTimer();
@@ -111,12 +120,15 @@ void DEL_DOT_VEC_2D::runCudaVariantImpl(VariantID vid)
                                              res, RAJA::Unowned);
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("DEL_DOT_VEC_2D_1");
       RAJA::forall< RAJA::cuda_exec<block_size, true /*async*/> >( res,
          zones, [=] __device__ (Index_type i) {
          DEL_DOT_VEC_2D_BODY;
        });
+      RP_CALI_SUBKERNEL_END("DEL_DOT_VEC_2D_1");
 
     }
     stopTimer();
@@ -126,7 +138,7 @@ void DEL_DOT_VEC_2D::runCudaVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(DEL_DOT_VEC_2D, Cuda)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(DEL_DOT_VEC_2D, Cuda, Base_CUDA, Lambda_CUDA, RAJA_CUDA)
 
 } // end namespace apps
 } // end namespace rajaperf

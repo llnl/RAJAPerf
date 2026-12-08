@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -64,9 +65,8 @@ void RPlaunchCudaKernel(void (*kernel)(KernArgs...),
   void* arg_arr[count]{(void*)&args...};
 
   auto k = reinterpret_cast<const void*>(kernel);
-  cudaErrchk( cudaLaunchKernel(k, numBlocks, dimBlocks,
-                               arg_arr,
-                               sharedMemBytes, stream) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaLaunchKernel,
+      k, numBlocks, dimBlocks, arg_arr, sharedMemBytes, stream );
 }
 
 /*!
@@ -87,6 +87,30 @@ __global__ void lambda_cuda_forall(Index_type ibegin, Index_type iend, Lambda bo
 {
   Index_type i = ibegin + blockIdx.x * block_size + threadIdx.x;
   if (i < iend) {
+    body(i);
+  }
+}
+
+/*!
+ * \brief Grid stride forall cuda kernel that runs a lambda.
+ */
+template < typename Lambda >
+__global__ void lambda_cuda_forall_grid_stride(Index_type ibegin, Index_type iend, Lambda body)
+{
+  Index_type i = ibegin + blockIdx.x * blockDim.x + threadIdx.x;
+  Index_type grid_stride = gridDim.x * blockDim.x;
+  for ( ; i < iend; i += grid_stride ) {
+    body(i);
+  }
+}
+///
+template < size_t block_size, typename Lambda >
+__launch_bounds__(block_size)
+__global__ void lambda_cuda_forall_grid_stride(Index_type ibegin, Index_type iend, Lambda body)
+{
+  Index_type i = ibegin + blockIdx.x * block_size + threadIdx.x;
+  Index_type grid_stride = gridDim.x * block_size;
+  for ( ; i < iend; i += grid_stride ) {
     body(i);
   }
 }
@@ -117,8 +141,43 @@ namespace detail
 inline int getCudaDevice()
 {
   int device = -1;
-  cudaErrchk( cudaGetDevice( &device ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaGetDevice, &device );
   return device;
+}
+
+/*!
+ * \brief Apply CUDA memory advice for the current device.
+ */
+inline void adviseCudaMemoryForDevice(const void* ptr, Size_type len, cudaMemoryAdvise advice)
+{
+  const int device = getCudaDevice();
+#if CUDART_VERSION >= 13000
+  cudaMemLocation devLoc {};
+  devLoc.type = cudaMemLocationTypeDevice;
+  devLoc.id = device;
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMemAdvise,
+      ptr, len, advice, devLoc );
+#else
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMemAdvise,
+      ptr, len, advice, device );
+#endif
+}
+
+/*!
+ * \brief Apply CUDA memory advice for the host.
+ */
+inline void adviseCudaMemoryForHost(const void* ptr, Size_type len, cudaMemoryAdvise advice)
+{
+#if CUDART_VERSION >= 13000
+  cudaMemLocation hostLoc {};
+  hostLoc.type = cudaMemLocationTypeHost;
+  hostLoc.id = 0;
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMemAdvise,
+      ptr, len, advice, hostLoc );
+#else
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMemAdvise,
+      ptr, len, advice, cudaCpuDeviceId );
+#endif
 }
 
 /*!
@@ -127,7 +186,7 @@ inline int getCudaDevice()
 inline cudaDeviceProp getCudaDeviceProp()
 {
   cudaDeviceProp prop;
-  cudaErrchk(cudaGetDeviceProperties(&prop, getCudaDevice()));
+  CAMP_CUDA_API_INVOKE_AND_CHECK(cudaGetDeviceProperties, &prop, getCudaDevice());
   return prop;
 }
 
@@ -140,8 +199,8 @@ RAJA_INLINE
 int getCudaOccupancyMaxBlocks(Func&& func, int num_threads, size_t shmem_size)
 {
   int max_blocks = -1;
-  cudaErrchk(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-      &max_blocks, func, num_threads, shmem_size));
+  CAMP_CUDA_API_INVOKE_AND_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor,
+      &max_blocks, func, num_threads, shmem_size);
 
   size_t multiProcessorCount = getCudaDeviceProp().multiProcessorCount;
 
@@ -153,8 +212,9 @@ int getCudaOccupancyMaxBlocks(Func&& func, int num_threads, size_t shmem_size)
  */
 inline void copyCudaData(void* dst_ptr, const void* src_ptr, Size_type len)
 {
-  cudaErrchk( cudaMemcpy( dst_ptr, src_ptr, len,
-              cudaMemcpyDefault ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMemcpy,
+      dst_ptr, src_ptr, len, cudaMemcpyDefault );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaDeviceSynchronize, );
 }
 
 /*!
@@ -163,7 +223,7 @@ inline void copyCudaData(void* dst_ptr, const void* src_ptr, Size_type len)
 inline void* allocCudaDeviceData(Size_type len)
 {
   void* dptr = nullptr;
-  cudaErrchk( cudaMalloc( &dptr, len ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMalloc, &dptr, len );
   return dptr;
 }
 
@@ -173,7 +233,8 @@ inline void* allocCudaDeviceData(Size_type len)
 inline void* allocCudaManagedData(Size_type len)
 {
   void* mptr = nullptr;
-  cudaErrchk( cudaMallocManaged( &mptr, len, cudaMemAttachGlobal ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMallocManaged,
+      &mptr, len, cudaMemAttachGlobal );
   return mptr;
 }
 
@@ -183,8 +244,9 @@ inline void* allocCudaManagedData(Size_type len)
 inline void* allocCudaManagedHostPreferredData(Size_type len)
 {
   void* mptr = nullptr;
-  cudaErrchk( cudaMallocManaged( &mptr, len, cudaMemAttachGlobal ) );
-  cudaErrchk( cudaMemAdvise( mptr, len, cudaMemAdviseSetPreferredLocation, cudaCpuDeviceId ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMallocManaged,
+      &mptr, len, cudaMemAttachGlobal );
+  adviseCudaMemoryForHost( mptr, len, cudaMemAdviseSetPreferredLocation );
   return mptr;
 }
 
@@ -194,8 +256,9 @@ inline void* allocCudaManagedHostPreferredData(Size_type len)
 inline void* allocCudaManagedDevicePreferredData(Size_type len)
 {
   void* mptr = nullptr;
-  cudaErrchk( cudaMallocManaged( &mptr, len, cudaMemAttachGlobal ) );
-  cudaErrchk( cudaMemAdvise( mptr, len, cudaMemAdviseSetPreferredLocation, getCudaDevice() ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMallocManaged,
+      &mptr, len, cudaMemAttachGlobal );
+  adviseCudaMemoryForDevice( mptr, len, cudaMemAdviseSetPreferredLocation );
   return mptr;
 }
 
@@ -205,9 +268,10 @@ inline void* allocCudaManagedDevicePreferredData(Size_type len)
 inline void* allocCudaManagedHostPreferredDeviceAccessedData(Size_type len)
 {
   void* mptr = nullptr;
-  cudaErrchk( cudaMallocManaged( &mptr, len, cudaMemAttachGlobal ) );
-  cudaErrchk( cudaMemAdvise( mptr, len, cudaMemAdviseSetPreferredLocation, cudaCpuDeviceId ) );
-  cudaErrchk( cudaMemAdvise( mptr, len, cudaMemAdviseSetAccessedBy, getCudaDevice() ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMallocManaged,
+      &mptr, len, cudaMemAttachGlobal );
+  adviseCudaMemoryForHost( mptr, len, cudaMemAdviseSetPreferredLocation );
+  adviseCudaMemoryForDevice( mptr, len, cudaMemAdviseSetAccessedBy );
   return mptr;
 }
 
@@ -217,9 +281,10 @@ inline void* allocCudaManagedHostPreferredDeviceAccessedData(Size_type len)
 inline void* allocCudaManagedDevicePreferredHostAccessedData(Size_type len)
 {
   void* mptr = nullptr;
-  cudaErrchk( cudaMallocManaged( &mptr, len, cudaMemAttachGlobal ) );
-  cudaErrchk( cudaMemAdvise( mptr, len, cudaMemAdviseSetPreferredLocation, getCudaDevice() ) );
-  cudaErrchk( cudaMemAdvise( mptr, len, cudaMemAdviseSetAccessedBy, cudaCpuDeviceId ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMallocManaged,
+      &mptr, len, cudaMemAttachGlobal );
+  adviseCudaMemoryForDevice( mptr, len, cudaMemAdviseSetPreferredLocation );
+  adviseCudaMemoryForHost( mptr, len, cudaMemAdviseSetAccessedBy );
   return mptr;
 }
 
@@ -229,7 +294,8 @@ inline void* allocCudaManagedDevicePreferredHostAccessedData(Size_type len)
 inline void* allocCudaPinnedData(Size_type len)
 {
   void* pptr = nullptr;
-  cudaErrchk( cudaHostAlloc( &pptr, len, cudaHostAllocMapped ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaHostAlloc,
+      &pptr, len, cudaHostAllocMapped );
   return pptr;
 }
 
@@ -239,7 +305,7 @@ inline void* allocCudaPinnedData(Size_type len)
  */
 inline void deallocCudaDeviceData(void* dptr)
 {
-  cudaErrchk( cudaFree( dptr ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaFree, dptr );
 }
 
 /*!
@@ -247,7 +313,7 @@ inline void deallocCudaDeviceData(void* dptr)
  */
 inline void deallocCudaManagedData(void* mptr)
 {
-  cudaErrchk( cudaFree( mptr ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaFree, mptr );
 }
 
 /*!
@@ -255,7 +321,7 @@ inline void deallocCudaManagedData(void* mptr)
  */
 inline void deallocCudaManagedHostPreferredData(void* mptr)
 {
-  cudaErrchk( cudaFree( mptr ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaFree, mptr );
 }
 
 /*!
@@ -263,7 +329,7 @@ inline void deallocCudaManagedHostPreferredData(void* mptr)
  */
 inline void deallocCudaManagedDevicePreferredData(void* mptr)
 {
-  cudaErrchk( cudaFree( mptr ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaFree, mptr );
 }
 
 /*!
@@ -271,7 +337,7 @@ inline void deallocCudaManagedDevicePreferredData(void* mptr)
  */
 inline void deallocCudaManagedHostPreferredDeviceAccessedData(void* mptr)
 {
-  cudaErrchk( cudaFree( mptr ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaFree, mptr );
 }
 
 /*!
@@ -279,7 +345,7 @@ inline void deallocCudaManagedHostPreferredDeviceAccessedData(void* mptr)
  */
 inline void deallocCudaManagedDevicePreferredHostAccessedData(void* mptr)
 {
-  cudaErrchk( cudaFree( mptr ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaFree, mptr );
 }
 
 /*!
@@ -287,7 +353,7 @@ inline void deallocCudaManagedDevicePreferredHostAccessedData(void* mptr)
  */
 inline void deallocCudaPinnedData(void* pptr)
 {
-  cudaErrchk( cudaFreeHost( pptr ) );
+  CAMP_CUDA_API_INVOKE_AND_CHECK( cudaFreeHost, pptr );
 }
 
 }  // closing brace for detail namespace

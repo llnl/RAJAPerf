@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -18,7 +19,7 @@ namespace lcals
 {
 
 
-void GEN_LIN_RECUR::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void GEN_LIN_RECUR::runOpenMPVariant(VariantID vid)
 {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
@@ -38,17 +39,22 @@ void GEN_LIN_RECUR::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("GEN_LIN_RECUR_1");
         #pragma omp parallel for
         for (Index_type k = 0; k < N; ++k ) {
           GEN_LIN_RECUR_BODY1;
         }
+        RP_CALI_SUBKERNEL_END("GEN_LIN_RECUR_1");
 
+        RP_CALI_SUBKERNEL_BEGIN("GEN_LIN_RECUR_2");
         #pragma omp parallel for
         for (Index_type i = 1; i < N+1; ++i ) {
           GEN_LIN_RECUR_BODY2;
         }
+        RP_CALI_SUBKERNEL_END("GEN_LIN_RECUR_2");
 
       }
       stopTimer();
@@ -59,17 +65,22 @@ void GEN_LIN_RECUR::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
     case Lambda_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("GEN_LIN_RECUR_1");
         #pragma omp parallel for
         for (Index_type k = 0; k < N; ++k ) {
           genlinrecur_lam1(k);
         }
+        RP_CALI_SUBKERNEL_END("GEN_LIN_RECUR_1");
 
+        RP_CALI_SUBKERNEL_BEGIN("GEN_LIN_RECUR_2");
         #pragma omp parallel for
         for (Index_type i = 1; i < N+1; ++i ) {
           genlinrecur_lam2(i);
         }
+        RP_CALI_SUBKERNEL_END("GEN_LIN_RECUR_2");
 
       }
       stopTimer();
@@ -79,14 +90,21 @@ void GEN_LIN_RECUR::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
 
     case RAJA_OpenMP : {
 
+      auto res{getHostResource()};
+
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        RAJA::forall<RAJA::omp_parallel_for_exec>(
+        RP_CALI_SUBKERNEL_BEGIN("GEN_LIN_RECUR_1");
+        RAJA::forall<RAJA::omp_parallel_for_exec>( res,
           RAJA::RangeSegment(0, N), genlinrecur_lam1);
+        RP_CALI_SUBKERNEL_END("GEN_LIN_RECUR_1");
 
-        RAJA::forall<RAJA::omp_parallel_for_exec>(
+        RP_CALI_SUBKERNEL_BEGIN("GEN_LIN_RECUR_2");
+        RAJA::forall<RAJA::omp_parallel_for_exec>( res,
           RAJA::RangeSegment(1, N+1), genlinrecur_lam2);
+        RP_CALI_SUBKERNEL_END("GEN_LIN_RECUR_2");
 
       }
       stopTimer();
@@ -104,6 +122,8 @@ void GEN_LIN_RECUR::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
   RAJA_UNUSED_VAR(vid);
 #endif
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(GEN_LIN_RECUR, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
 
 } // end namespace lcals
 } // end namespace rajaperf

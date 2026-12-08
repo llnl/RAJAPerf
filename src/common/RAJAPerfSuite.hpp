@@ -1,13 +1,14 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
 
 ///
-/// Types and methods for managing Suite kernels, variants, features, etc..
+/// Types and methods for managing Suite kernels, variants, features, complexities, etc..
 ///
 
 #ifndef RAJAPerfSuite_HPP
@@ -40,11 +41,11 @@ class RunParams;
  * IMPORTANT: This is only modified when a group is added or removed.
  *
  *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
- *            ITEMS IN THE GroupNames ARRAY IN IMPLEMENTATION FILE!!!
+ *            ITEMS IN THE KernelGroupNames ARRAY IN IMPLEMENTATION FILE!!!
  *
  *******************************************************************************
  */
-enum GroupID {
+enum struct KernelGroupID : int {
 
   Basic = 0,
   Lcals,
@@ -54,7 +55,7 @@ enum GroupID {
   Algorithm,
   Comm,
 
-  NumGroups // Keep this one last and DO NOT remove (!!)
+  NumKernelGroups // Keep this one last and DO NOT remove (!!)
 
 };
 
@@ -81,12 +82,14 @@ enum KernelID {
   Basic_COPY8,
   Basic_DAXPY,
   Basic_DAXPY_ATOMIC,
+  Basic_EMPTY,
   Basic_IF_QUAD,
   Basic_INDEXLIST,
   Basic_INDEXLIST_3LOOP,
   Basic_INIT3,
   Basic_INIT_VIEW1D,
   Basic_INIT_VIEW1D_OFFSET,
+  Basic_MAT_MAT,
   Basic_MAT_MAT_SHARED,
   Basic_MULADDSUB,
   Basic_NESTED_INIT,
@@ -95,6 +98,7 @@ enum KernelID {
   Basic_REDUCE3_INT,
   Basic_REDUCE_STRUCT,
   Basic_TRAP_INT,
+  Basic_MULTI_REDUCE,
 
 //
 // Lcals kernels...
@@ -145,11 +149,17 @@ enum KernelID {
   Apps_DIFFUSION3DPA,
   Apps_EDGE3D,
   Apps_ENERGY,
+  Apps_FEMSWEEP,
   Apps_FIR,
+  Apps_INTSC_HEXHEX,
+  Apps_INTSC_HEXRECT,
   Apps_LTIMES,
   Apps_LTIMES_NOVIEW,
   Apps_MASS3DEA,
   Apps_MASS3DPA,
+  Apps_MASS3DPA_ATOMIC,  
+  Apps_MASSVEC3DPA,
+  Apps_MATVEC_3D_STENCIL,
   Apps_NODAL_ACCUMULATION_3D,
   Apps_PRESSURE,
   Apps_VOL3D,
@@ -164,6 +174,8 @@ enum KernelID {
   Algorithm_REDUCE_SUM,
   Algorithm_MEMSET,
   Algorithm_MEMCPY,
+  Algorithm_ATOMIC,
+  Algorithm_HISTOGRAM,
 
 //
 // Comm kernels...
@@ -177,6 +189,37 @@ enum KernelID {
 #endif
 
   NumKernels // Keep this one last and NEVER comment out (!!)
+
+};
+
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Enumeration defining unique id for each set of variants in suite.
+ *
+ * IMPORTANT: This is only modified when a set is added or removed.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE VariantSetNames ARRAY IN IMPLEMENTATION FILE!!!
+ *
+ *******************************************************************************
+ */
+enum struct VariantSetID : int {
+
+  Base = 0,
+  Lambda,
+  RAJA,
+  Kokkos,
+
+  Seq,
+  OpenMP,
+  OpenMPTarget,
+  CUDA,
+  HIP,
+  SYCL,
+
+  NumVariantSets // Keep this one last and DO NOT remove (!!)
 
 };
 
@@ -215,6 +258,9 @@ enum VariantID {
   RAJA_HIP,
 
   Kokkos_Lambda,
+
+  Base_SYCL,
+  RAJA_SYCL,
 
   NumVariants // Keep this one last and NEVER comment out (!!)
 
@@ -260,6 +306,80 @@ enum FeatureID {
 /*!
  *******************************************************************************
  *
+ * \brief Enumeration defining unique id for each CHECKSUMCONSISTENCY class used in suite.
+ *
+ * IMPORTANT: This is only modified when a new checksum consistency class is used in suite.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE ChecksumConsistencyNames ARRAY IN IMPLEMENTATION FILE!!!
+ *
+ *******************************************************************************
+ */
+enum struct ChecksumConsistency {
+
+  Consistent = 0, // all variant tunings always get the same checksum
+
+  ConsistentPerVariantTuning, // the checksum for a variant tuning is always the same but may differ with that of other variant tunings for example because of reordering of floating point operations
+
+  Inconsistent, // the checksum of a variant tuning may vary from run to run, for example due to the use of atomics
+
+  NumChecksumConsistencies // Keep this one last and NEVER comment out (!!)
+
+};
+
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Enumeration defining unique id for each algorithmic COMPLEXITY used in suite.
+ *
+ * IMPORTANT: This is only modified when a new complexity is used in suite.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE ComplexityNames ARRAY IN IMPLEMENTATION FILE!!!
+ *
+ *******************************************************************************
+ */
+enum struct Complexity {
+
+  N = 0,
+
+  N_logN,
+
+  N_to_the_three_halves,
+
+  N_to_the_two_thirds,
+
+  NumComplexities // Keep this one last and NEVER comment out (!!)
+
+};
+
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Enumeration defining attributes for tunings used in suite. These
+ *
+ * IMPORTANT: This is only modified when a new memory space is used in suite.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE getTuningAttributeName function IN IMPLEMENTATION
+ *            FILE!!!
+ *
+ *******************************************************************************
+ */
+enum struct TuningAttribute : size_t {
+
+  none = 0,
+
+  preferred_checksum = 0b1
+
+};
+
+
+/*!
+ *******************************************************************************
+ *
  * \brief Enumeration defining unique id for each Data memory space
  * used in suite.
  *
@@ -297,6 +417,10 @@ enum struct DataSpace {
   HipDevice,
   HipDeviceFine,
 
+  SyclPinned,
+  SyclManaged,
+  SyclDevice,
+
   NumSpaces, // Keep this one here and NEVER comment out (!!)
 
   Copy,
@@ -309,11 +433,21 @@ enum struct DataSpace {
 /*!
  *******************************************************************************
  *
- * \brief Return group name associated with GroupID enum value.
+ * \brief Return group name associated with KernelGroupID enum value.
  *
  *******************************************************************************
  */
-const std::string& getGroupName(GroupID gid);
+const std::string& getKernelGroupName(KernelGroupID kgid);
+
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Return set name associated with VariantSetID enum value.
+ *
+ *******************************************************************************
+ */
+const std::string& getVariantSetName(VariantSetID vgid);
 
 /*!
  *******************************************************************************
@@ -378,7 +512,43 @@ const std::string& getFeatureName(FeatureID vid);
 /*!
  *******************************************************************************
  *
- * \brief Return memory space name associated with CudaDataSpace enum value.
+ * \brief Return checksum consistency name associated with ChecksumConsistency enum value.
+ *
+ *******************************************************************************
+ */
+const std::string& getChecksumConsistencyName(ChecksumConsistency cc);
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Return algorithmic complexity name associated with Complexity enum value.
+ *
+ *******************************************************************************
+ */
+const std::string& getComplexityName(Complexity ac);
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Return tuning attribute name associated with TuningAttribute enum value.
+ *
+ *******************************************************************************
+ */
+std::string getTuningAttributeName(TuningAttribute ta);
+
+/*!
+ *******************************************************************************
+ *
+ * \brief check if a tuning attribute has a certain attribute set.
+ *
+ *******************************************************************************
+ */
+bool hasTuningAttribute(TuningAttribute ta, TuningAttribute test);
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Return memory space name associated with DataSpace enum value.
  *
  *******************************************************************************
  */

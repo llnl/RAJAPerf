@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -18,7 +19,7 @@
 namespace rajaperf {
 namespace apps {
 
-void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx)) {
+void DIFFUSION3DPA::runSeqVariant(VariantID vid) {
   const Index_type run_reps = getRunReps();
 
   DIFFUSION3DPA_DATA_SETUP;
@@ -28,81 +29,85 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
   case Base_Seq: {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-      for (int e = 0; e < NE; ++e) {
+      RP_CALI_SUBKERNEL_BEGIN("DIFFUSION3DPA_1");
+      for (Index_type e = 0; e < NE; ++e) {
 
         DIFFUSION3DPA_0_CPU;
 
-        CPU_FOREACH(dz, z, DPA_D1D) {
-          CPU_FOREACH(dy, y, DPA_D1D) {
-            CPU_FOREACH(dx, x, DPA_D1D) {
-              DIFFUSION3DPA_1;
+        CPU_FOREACH(dz,z,diff::D1D) {
+          CPU_FOREACH(dy,y,diff::D1D) {
+            CPU_FOREACH(dx,x,diff::D1D) {
+              DIFFUSION3DPA_1
             }
           }
         }
 
-        CPU_FOREACH(dy, y, DPA_D1D) {
-          CPU_FOREACH(qx, x, DPA_Q1D) {
-            DIFFUSION3DPA_2;
+        CPU_FOREACH(dy,y,diff::D1D) {
+          CPU_FOREACH(qx,x,diff::Q1D) {
+            DIFFUSION3DPA_2
           }
         }
 
-        CPU_FOREACH(dz, z, DPA_D1D) {
-          CPU_FOREACH(dy, y, DPA_D1D) {
-            CPU_FOREACH(qx, x, DPA_Q1D) {
-              DIFFUSION3DPA_3;
+        CPU_FOREACH(dz,z,diff::D1D) {
+          CPU_FOREACH(dy,y,diff::D1D) {
+            CPU_FOREACH(qx,x,diff::Q1D) {
+
+              DIFFUSION3DPA_3
             }
           }
         }
 
-        CPU_FOREACH(dz, z, DPA_D1D) {
-          CPU_FOREACH(qy, y, DPA_Q1D) {
-            CPU_FOREACH(qx, x, DPA_Q1D) {
-              DIFFUSION3DPA_4;
+        CPU_FOREACH(dz,z,diff::D1D) {
+          CPU_FOREACH(qy,y,diff::Q1D) {
+            CPU_FOREACH(qx,x,diff::Q1D) {
+              DIFFUSION3DPA_4
             }
           }
         }
 
-        CPU_FOREACH(qz, z, DPA_Q1D) {
-          CPU_FOREACH(qy, y, DPA_Q1D) {
-            CPU_FOREACH(qx, x, DPA_Q1D) {
-              DIFFUSION3DPA_5;
+        CPU_FOREACH(qz,z,diff::Q1D) {
+          CPU_FOREACH(qy,y,diff::Q1D) {
+            CPU_FOREACH(qx,x,diff::Q1D) {
+              DIFFUSION3DPA_5
             }
           }
         }
 
-        CPU_FOREACH(d, y, DPA_D1D) {
-          CPU_FOREACH(q, x, DPA_Q1D) {
-            DIFFUSION3DPA_6;
+        CPU_FOREACH(dy,y,diff::D1D) {
+          CPU_FOREACH(qx,x,diff::Q1D) {
+            DIFFUSION3DPA_6
           }
         }
 
-        CPU_FOREACH(qz, z, DPA_Q1D) {
-          CPU_FOREACH(qy, y, DPA_Q1D) {
-            CPU_FOREACH(dx, x, DPA_D1D) {
-              DIFFUSION3DPA_7;
+        CPU_FOREACH(qz,z,diff::Q1D) {
+          CPU_FOREACH(qy,y,diff::Q1D) {
+            CPU_FOREACH(dx,x,diff::D1D) {
+              DIFFUSION3DPA_7
             }
           }
         }
 
-        CPU_FOREACH(qz, z, DPA_Q1D) {
-          CPU_FOREACH(dy, y, DPA_D1D) {
-            CPU_FOREACH(dx, x, DPA_D1D) {
-              DIFFUSION3DPA_8;
+        CPU_FOREACH(qz,z,diff::Q1D) {
+          CPU_FOREACH(dy,y,diff::D1D) {
+            CPU_FOREACH(dx,x,diff::D1D) {
+              DIFFUSION3DPA_8
             }
           }
         }
 
-        CPU_FOREACH(dz, z, DPA_D1D) {
-          CPU_FOREACH(dy, y, DPA_D1D) {
-            CPU_FOREACH(dx, x, DPA_D1D) {
-              DIFFUSION3DPA_9;
+        CPU_FOREACH(dz,z,diff::D1D) {
+          CPU_FOREACH(dy,y,diff::D1D) {
+            CPU_FOREACH(dx,x,diff::D1D) {
+              DIFFUSION3DPA_9
             }
           }
         }
 
       } // element loop
+      RP_CALI_SUBKERNEL_END("DIFFUSION3DPA_1");
     }
     stopTimer();
 
@@ -111,6 +116,8 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
 #if defined(RUN_RAJA_SEQ)
   case RAJA_Seq: {
+
+    auto res{getHostResource()};
 
     // Currently Teams requires two policies if compiled with a device
     using launch_policy = RAJA::LaunchPolicy<RAJA::seq_launch_t>;
@@ -124,24 +131,27 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
     using inner_z = RAJA::LoopPolicy<RAJA::seq_exec>;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("DIFFUSION3DPA_1");
       // Grid is empty as the host does not need a compute grid to be specified
-      RAJA::launch<launch_policy>(
+      //clang-format off
+      RAJA::launch<launch_policy>( res,
           RAJA::LaunchParams(),
           [=] RAJA_HOST_DEVICE(RAJA::LaunchContext ctx) {
 
           RAJA::loop<outer_x>(ctx, RAJA::RangeSegment(0, NE),
-            [&](int e) {
+            [&](Index_type e) {
 
               DIFFUSION3DPA_0_CPU;
 
-              RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                [&](int dz) {
-                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                    [&](int dy) {
-                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                        [&](int dx) {
+              RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                [&](Index_type dz) {
+                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                    [&](Index_type dy) {
+                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                        [&](Index_type dx) {
 
                           DIFFUSION3DPA_1;
 
@@ -155,11 +165,11 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
               ctx.teamSync();
 
               RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, 1),
-                [&](int RAJA_UNUSED_ARG(dz)) {
-                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                    [&](int dy) {
-                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                        [&](int qx) {
+                [&](Index_type RAJA_UNUSED_ARG(dz)) {
+                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                    [&](Index_type dy) {
+                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                        [&](Index_type qx) {
 
                           DIFFUSION3DPA_2;
 
@@ -172,12 +182,12 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
               ctx.teamSync();
 
-              RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                [&](int dz) {
-                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                    [&](int dy) {
-                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                        [&](int qx) {
+              RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                [&](Index_type dz) {
+                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                    [&](Index_type dy) {
+                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                        [&](Index_type qx) {
 
                           DIFFUSION3DPA_3;
 
@@ -190,12 +200,12 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
               ctx.teamSync();
 
-              RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                [&](int dz) {
-                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                    [&](int qy) {
-                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                        [&](int qx) {
+              RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                [&](Index_type dz) {
+                  RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                    [&](Index_type qy) {
+                      RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                        [&](Index_type qx) {
 
                           DIFFUSION3DPA_4;
 
@@ -208,12 +218,12 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
              ctx.teamSync();
 
-             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-               [&](int qz) {
-                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                   [&](int qy) {
-                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                       [&](int qx) {
+             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+               [&](Index_type qz) {
+                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                   [&](Index_type qy) {
+                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                       [&](Index_type qx) {
 
                          DIFFUSION3DPA_5;
 
@@ -227,11 +237,11 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
              ctx.teamSync();
 
              RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, 1),
-               [&](int RAJA_UNUSED_ARG(dz)) {
-                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                   [&](int d) {
-                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                       [&](int q) {
+               [&](Index_type RAJA_UNUSED_ARG(dz)) {
+                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                   [&](Index_type dy) {
+                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                       [&](Index_type qx) {
 
                          DIFFUSION3DPA_6;
 
@@ -244,12 +254,12 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
              ctx.teamSync();
 
-             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-               [&](int qz) {
-                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-                   [&](int qy) {
-                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                       [&](int dx) {
+             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+               [&](Index_type qz) {
+                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+                   [&](Index_type qy) {
+                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                       [&](Index_type dx) {
 
                          DIFFUSION3DPA_7;
 
@@ -262,12 +272,12 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
              ctx.teamSync();
 
-             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, DPA_Q1D),
-               [&](int qz) {
-                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                   [&](int dy) {
-                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                       [&](int dx) {
+             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, diff::Q1D),
+               [&](Index_type qz) {
+                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                   [&](Index_type dy) {
+                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                       [&](Index_type dx) {
 
                          DIFFUSION3DPA_8;
 
@@ -280,12 +290,12 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
              ctx.teamSync();
 
-             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-               [&](int dz) {
-                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                   [&](int dy) {
-                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, DPA_D1D),
-                       [&](int dx) {
+             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, diff::D1D),
+               [&](Index_type dz) {
+                 RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                   [&](Index_type dy) {
+                     RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, diff::D1D),
+                       [&](Index_type dx) {
 
                          DIFFUSION3DPA_9;
 
@@ -301,6 +311,8 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
 
         }  // outer lambda (ctx)
       );  // RAJA::launch
+      //clang-format on
+      RP_CALI_SUBKERNEL_END("DIFFUSION3DPA_1");
     }  // loop over kernel reps
     stopTimer();
 
@@ -313,6 +325,8 @@ void DIFFUSION3DPA::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune
               << std::endl;
   }
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(DIFFUSION3DPA, Seq, Base_Seq, RAJA_Seq)
 
 } // end namespace apps
 } // end namespace rajaperf

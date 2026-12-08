@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -17,9 +18,12 @@ namespace rajaperf
 namespace algorithm
 {
 
-
-void REDUCE_SUM::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+template < size_t tune_idx >
+void REDUCE_SUM::runSeqVariant(VariantID vid)
 {
+#if !defined(RUN_RAJA_SEQ)
+  RAJA_UNUSED_VAR(tune_idx);
+#endif
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
   const Index_type iend = getActualProblemSize();
@@ -30,19 +34,64 @@ void REDUCE_SUM::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_id
 
     case Base_Seq : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      if constexpr (tune_idx == 0) {
 
-        Real_type sum = m_sum_init;
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        for (Index_type i = ibegin; i < iend; ++i ) {
-          REDUCE_SUM_BODY;
+          RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
+          Real_type sum = m_sum_init;
+
+          for (Index_type i = ibegin; i < iend; ++i ) {
+            REDUCE_SUM_BODY;
+          }
+
+          m_sum = sum;
+          RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
+
         }
+        stopTimer();
 
-        m_sum = sum;
+      } else if constexpr (tune_idx == 1) {
+
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+          RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
+          RAJA::KahanSum<Real_type> sum(m_sum_init);
+
+          for (Index_type i = ibegin; i < iend; ++i ) {
+            REDUCE_SUM_BODY;
+          }
+
+          m_sum = sum.get();
+          RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
+
+        }
+        stopTimer();
+
+      } else if constexpr (tune_idx == 2) {
+
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+          RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
+          RAJA::BinaryTreeReduce<Real_type, RAJA::operators::plus<Real_type>> sum(m_sum_init);
+
+          for (Index_type i = ibegin; i < iend; ++i ) {
+            REDUCE_SUM_BODY;
+          }
+
+          m_sum = sum.get();
+          RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
+
+        }
+        stopTimer();
 
       }
-      stopTimer();
 
       break;
     }
@@ -55,8 +104,10 @@ void REDUCE_SUM::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_id
                                };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
         Real_type sum = m_sum_init;
 
         for (Index_type i = ibegin; i < iend; ++i ) {
@@ -64,6 +115,7 @@ void REDUCE_SUM::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_id
         }
 
         m_sum = sum;
+        RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
 
       }
       stopTimer();
@@ -73,23 +125,59 @@ void REDUCE_SUM::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_id
 
     case RAJA_Seq : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      auto res{getHostResource()};
 
-        RAJA::ReduceSum<RAJA::seq_reduce, Real_type> sum(m_sum_init);
+      if constexpr (tune_idx == 0) {
 
-        RAJA::forall<RAJA::seq_exec>( RAJA::RangeSegment(ibegin, iend),
-          [=](Index_type i) {
-            REDUCE_SUM_BODY;
-        });
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        m_sum = sum.get();
+          RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
+          RAJA::ReduceSum<RAJA::seq_reduce, Real_type> sum(m_sum_init);
 
+          RAJA::forall<RAJA::seq_exec>( res,
+            RAJA::RangeSegment(ibegin, iend),
+            [=](Index_type i) {
+              REDUCE_SUM_BODY;
+          });
+
+          m_sum = sum.get();
+          RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
+
+        }
+        stopTimer();
+
+      } else if constexpr (tune_idx == 1) {
+
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+          RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
+          Real_type tsum = m_sum_init;
+
+          RAJA::forall<RAJA::seq_exec>( res,
+            RAJA::RangeSegment(ibegin, iend),
+            RAJA::expt::Reduce<RAJA::operators::plus>(&tsum),
+            [=] (Index_type i,
+              RAJA::expt::ValOp<Real_type, RAJA::operators::plus>& sum) {
+              REDUCE_SUM_BODY;
+            }
+          );
+
+          m_sum = static_cast<Real_type>(tsum);
+          RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
+
+        }
+        stopTimer();
+
+      } else {
+        getCout() << "\n  REDUCE_SUM : Unknown Seq tuning index = " << tune_idx << std::endl; 
       }
-      stopTimer();
 
       break;
-    }
+   }
 #endif
 
     default : {
@@ -98,6 +186,35 @@ void REDUCE_SUM::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_id
 
   }
 
+}
+
+
+void REDUCE_SUM::defineSeqVariantTunings()
+{
+
+  for (VariantID vid : {Base_Seq, Lambda_Seq, RAJA_Seq}) {
+
+    addVariantTuning<&REDUCE_SUM::runSeqVariant<0>>(
+        vid, "default");
+
+    if (vid == Base_Seq) {
+
+      addVariantTuning<&REDUCE_SUM::runSeqVariant<1>>(
+          vid, "kahan", TuningAttribute::preferred_checksum);
+
+      addVariantTuning<&REDUCE_SUM::runSeqVariant<2>>(
+          vid, "cascade", TuningAttribute::preferred_checksum);
+
+    }
+
+    if (vid == RAJA_Seq) {
+
+      addVariantTuning<&REDUCE_SUM::runSeqVariant<1>>(
+          vid, "new");
+
+    }
+
+  }
 }
 
 } // end namespace algorithm

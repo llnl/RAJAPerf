@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -21,7 +22,7 @@ namespace rajaperf
 namespace polybench
 {
 
-void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
 
@@ -30,8 +31,10 @@ void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
   if ( vid == Base_OpenMPTarget ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_1");
       #pragma omp target is_device_ptr(tmp,A,B) device( did )
       #pragma omp teams distribute parallel for schedule(static, 1) collapse(2)
       for (Index_type i = 0; i < ni; i++ ) {
@@ -43,7 +46,9 @@ void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
           POLYBENCH_2MM_BODY3;
         }
       }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_1");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_2");
       #pragma omp target is_device_ptr(tmp,C,D) device( did )
       #pragma omp teams distribute parallel for schedule(static, 1) collapse(2)
       for(Index_type i = 0; i < ni; i++) {
@@ -55,11 +60,14 @@ void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
           POLYBENCH_2MM_BODY6;
         }
       }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_2");
 
     }
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {
+
+    auto res{getOmpTargetResource()};
 
     POLYBENCH_2MM_VIEWS_RAJA;
 
@@ -76,13 +84,16 @@ void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
       >;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-      RAJA::kernel_param<EXEC_POL>(
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_1");
+      RAJA::kernel_param_resource<EXEC_POL>(
         RAJA::make_tuple(RAJA::RangeSegment{0, ni},
                          RAJA::RangeSegment{0, nj},
                          RAJA::RangeSegment{0, nk}),
         RAJA::tuple<Real_type>{0.0},
+        res,
 
         [=](Real_type &dot) {
           POLYBENCH_2MM_BODY1_RAJA;
@@ -94,12 +105,15 @@ void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
           POLYBENCH_2MM_BODY3_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_1");
 
-      RAJA::kernel_param<EXEC_POL>(
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_2");
+      RAJA::kernel_param_resource<EXEC_POL>(
         RAJA::make_tuple(RAJA::RangeSegment{0, ni},
                          RAJA::RangeSegment{0, nl},
                          RAJA::RangeSegment{0, nj}),
         RAJA::tuple<Real_type>{0.0},
+        res,
 
         [=](Real_type &dot) {
           POLYBENCH_2MM_BODY4_RAJA;
@@ -111,6 +125,7 @@ void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
           POLYBENCH_2MM_BODY6_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_2");
 
     }
     stopTimer();
@@ -119,6 +134,8 @@ void POLYBENCH_2MM::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
      getCout() << "\n  POLYBENCH_2MM : Unknown OMP Target variant id = " << vid << std::endl;
   }
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_2MM, OpenMPTarget, Base_OpenMPTarget, RAJA_OpenMPTarget)
 
 } // end namespace polybench
 } // end namespace rajaperf

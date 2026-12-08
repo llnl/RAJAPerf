@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -18,7 +19,7 @@ namespace lcals
 {
 
 
-void HYDRO_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void HYDRO_2D::runOpenMPVariant(VariantID vid)
 {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
@@ -35,31 +36,38 @@ void HYDRO_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_i
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         #pragma omp parallel
         {
 
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_1");
           #pragma omp for schedule(static) nowait
 	  for (Index_type k = kbeg; k < kend; ++k ) {
 	    for (Index_type j = jbeg; j < jend; ++j ) {
 	      HYDRO_2D_BODY1;
 	    }
 	  }
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_1");
 
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_2");
           #pragma omp for schedule(static) nowait
 	  for (Index_type k = kbeg; k < kend; ++k ) {
 	    for (Index_type j = jbeg; j < jend; ++j ) {
 	      HYDRO_2D_BODY2;
 	    }
 	  }
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_2");
 
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_3");
           #pragma omp for schedule(static) nowait
 	  for (Index_type k = kbeg; k < kend; ++k ) {
 	    for (Index_type j = jbeg; j < jend; ++j ) {
 	      HYDRO_2D_BODY3;
 	    }
 	  }
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
         } // end omp parallel region
 
@@ -82,31 +90,38 @@ void HYDRO_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_i
                                };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         #pragma omp parallel
         {
 
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_1");
           #pragma omp for schedule(static) nowait
           for (Index_type k = kbeg; k < kend; ++k ) {
             for (Index_type j = jbeg; j < jend; ++j ) {
               hydro2d_base_lam1(k, j);
             }
           }
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_1");
 
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_2");
           #pragma omp for schedule(static) nowait
           for (Index_type k = kbeg; k < kend; ++k ) {
             for (Index_type j = jbeg; j < jend; ++j ) {
               hydro2d_base_lam2(k, j);
             }
           }
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_2");
 
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_3");
           #pragma omp for schedule(static) nowait
           for (Index_type k = kbeg; k < kend; ++k ) {
             for (Index_type j = jbeg; j < jend; ++j ) {
               hydro2d_base_lam3(k, j);
             }
           }
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
         } // end omp parallel region
 
@@ -117,6 +132,8 @@ void HYDRO_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_i
     }
 
     case RAJA_OpenMP : {
+
+      auto res{getHostResource()};
 
       HYDRO_2D_VIEWS_RAJA;
 
@@ -140,24 +157,34 @@ void HYDRO_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_i
         >;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RAJA::region<RAJA::omp_parallel_region>( [=]() {
 
-          RAJA::kernel<EXECPOL>(
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_1");
+          RAJA::kernel_resource<EXECPOL>(
                        RAJA::make_tuple( RAJA::RangeSegment(kbeg, kend),
                                          RAJA::RangeSegment(jbeg, jend)),
+                       res,
                        hydro2d_lam1);
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_1");
 
-          RAJA::kernel<EXECPOL>(
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_2");
+          RAJA::kernel_resource<EXECPOL>(
                        RAJA::make_tuple( RAJA::RangeSegment(kbeg, kend),
                                          RAJA::RangeSegment(jbeg, jend)),
+                       res,
                        hydro2d_lam2);
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_2");
 
-          RAJA::kernel<EXECPOL>(
+          RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_3");
+          RAJA::kernel_resource<EXECPOL>(
                        RAJA::make_tuple( RAJA::RangeSegment(kbeg, kend),
                                          RAJA::RangeSegment(jbeg, jend)),
+                       res,
                        hydro2d_lam3);
+          RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
         }); // end omp parallel region
 
@@ -177,6 +204,8 @@ void HYDRO_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_i
   RAJA_UNUSED_VAR(vid);
 #endif
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(HYDRO_2D, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
 
 } // end namespace lcals
 } // end namespace rajaperf

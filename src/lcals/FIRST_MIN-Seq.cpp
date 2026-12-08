@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -17,9 +18,12 @@ namespace rajaperf
 namespace lcals
 {
 
-
-void FIRST_MIN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+template < size_t tune_idx >
+void FIRST_MIN::runSeqVariant(VariantID vid)
 {
+#if !defined(RUN_RAJA_SEQ)
+  RAJA_UNUSED_VAR(tune_idx);
+#endif
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
   const Index_type iend = getActualProblemSize();
@@ -31,8 +35,10 @@ void FIRST_MIN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("FIRST_MIN_1");
         FIRST_MIN_MINLOC_INIT;
 
         for (Index_type i = ibegin; i < iend; ++i ) {
@@ -40,6 +46,7 @@ void FIRST_MIN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx
         }
 
         m_minloc = mymin.loc;
+        RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
 
       }
       stopTimer();
@@ -55,8 +62,10 @@ void FIRST_MIN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx
                                };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("FIRST_MIN_1");
         FIRST_MIN_MINLOC_INIT;
 
         for (Index_type i = ibegin; i < iend; ++i ) {
@@ -67,6 +76,7 @@ void FIRST_MIN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx
         }
 
         m_minloc = mymin.loc;
+        RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
 
       }
       stopTimer();
@@ -76,21 +86,59 @@ void FIRST_MIN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx
 
     case RAJA_Seq : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      auto res{getHostResource()};
 
-        RAJA::ReduceMinLoc<RAJA::seq_reduce, Real_type, Index_type> loc(
-                                                        m_xmin_init, m_initloc);
+      if constexpr (tune_idx == 0) {
 
-        RAJA::forall<RAJA::seq_exec>(
-          RAJA::RangeSegment(ibegin, iend), [=](Index_type i) {
-          FIRST_MIN_BODY_RAJA;
-        });
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        m_minloc = loc.getLoc();
+          RP_CALI_SUBKERNEL_BEGIN("FIRST_MIN_1");
+          RAJA::ReduceMinLoc<RAJA::seq_reduce,
+                             Real_type, Index_type> minloc(m_xmin_init,
+                                                           m_initloc);
 
+          RAJA::forall<RAJA::seq_exec>( res,
+            RAJA::RangeSegment(ibegin, iend), [=](Index_type i) {
+            FIRST_MIN_BODY_RAJA;
+          });
+  
+          m_minloc = minloc.getLoc();
+          RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
+  
+        }
+        stopTimer();
+
+      } else if constexpr (tune_idx == 1) {
+
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+          RP_CALI_SUBKERNEL_BEGIN("FIRST_MIN_1");
+          RAJA::expt::ValLoc<Real_type, Index_type> tminloc(m_xmin_init,
+                                                            m_initloc);
+
+          RAJA::forall<RAJA::seq_exec>( res,
+            RAJA::RangeSegment(ibegin, iend),
+            RAJA::expt::Reduce<RAJA::operators::minimum>(&tminloc),
+            [=](Index_type i,
+              RAJA::expt::ValLocOp<Real_type, Index_type,
+                                   RAJA::operators::minimum>& minloc) {
+              FIRST_MIN_BODY_RAJA;
+            }
+          );
+
+          m_minloc = static_cast<Index_type>(tminloc.getLoc());
+          RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
+
+        }
+        stopTimer();
+
+      } else {
+        getCout() << "\n  FIRST_MIN : Unknown Seq tuning index = " << tune_idx << std::endl;
       }
-      stopTimer();
 
       break;
     }
@@ -98,6 +146,25 @@ void FIRST_MIN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx
 
     default : {
       getCout() << "\n  FIRST_MIN : Unknown variant id = " << vid << std::endl;
+    }
+
+  }
+
+}
+
+void FIRST_MIN::defineSeqVariantTunings()
+{
+
+  for (VariantID vid : {Base_Seq, Lambda_Seq, RAJA_Seq}) {
+
+    addVariantTuning<&FIRST_MIN::runSeqVariant<0>>(
+        vid, "default");
+
+    if (vid == RAJA_Seq) {
+
+      addVariantTuning<&FIRST_MIN::runSeqVariant<1>>(
+          vid, "new");
+
     }
 
   }

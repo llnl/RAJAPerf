@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -27,38 +28,39 @@ FIRST_MIN::FIRST_MIN(const RunParams& params)
 // reduction performance issues
   setDefaultReps(100);
 
-  setActualProblemSize( getTargetProblemSize() );
+  setSize(params.getTargetSize(getDefaultProblemSize()),
+          params.getReps(getDefaultReps()));
+
+  setChecksumConsistency(ChecksumConsistency::Consistent); // The loc returned is always the first of equivalent mins
+  setChecksumTolerance(ChecksumTolerance::zero);
+
+  setComplexity(Complexity::N);
+
+  setMaxPerfectLoopDimensions(1);
+  setProblemDimensionality(1);
+
+  setUsesFeature(Forall);
+  setUsesFeature(Reduction);
+
+  addVariantTunings();
+}
+
+void FIRST_MIN::setSize(Index_type target_size, Index_type target_reps)
+{
+  setActualProblemSize( target_size );
+  setRunReps( target_reps );
 
   m_N = getActualProblemSize();
 
   setItsPerRep( getActualProblemSize() );
   setKernelsPerRep(1);
-  setBytesPerRep( (1*sizeof(Real_type ) + 1*sizeof(Real_type )) +
-                  (1*sizeof(Index_type) + 1*sizeof(Index_type)) +
-                  (0*sizeof(Real_type ) + 1*sizeof(Real_type )) * m_N );
+
+  setBytesAllocatedPerRep( 1*sizeof(Real_type) * m_N ); // x
+  setBytesReadPerRep( 1*sizeof(Real_type) * m_N ); // x
+  setBytesWrittenPerRep( 0 );
+  setBytesModifyWrittenPerRep( 0 );
+  setBytesAtomicModifyWrittenPerRep( 0 );
   setFLOPsPerRep(0);
-
-  setUsesFeature(Forall);
-  setUsesFeature(Reduction);
-
-  setVariantDefined( Base_Seq );
-  setVariantDefined( Lambda_Seq );
-  setVariantDefined( RAJA_Seq );
-
-  setVariantDefined( Base_OpenMP );
-  setVariantDefined( Lambda_OpenMP );
-  setVariantDefined( RAJA_OpenMP );
-
-  setVariantDefined( Base_OpenMPTarget );
-  setVariantDefined( RAJA_OpenMPTarget );
-
-  setVariantDefined( Base_CUDA );
-  setVariantDefined( RAJA_CUDA );
-
-  setVariantDefined( Base_HIP );
-  setVariantDefined( RAJA_HIP );
-
-  setVariantDefined( Kokkos_Lambda );
 }
 
 FIRST_MIN::~FIRST_MIN()
@@ -67,27 +69,22 @@ FIRST_MIN::~FIRST_MIN()
 
 void FIRST_MIN::setUp(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-  allocAndInitDataConst(m_x, m_N, 0.0, vid);
+  auto reset_x = allocAndInitDataConstForInit(m_x, m_N, 0.0, vid);
 
-  {
-    auto reset_x = scopedMoveData(m_x, m_N, vid);
-
-    m_x[ m_N / 2 ] = -1.0e+10;
-    m_xmin_init = m_x[0];
-  }
+  m_x[ m_N / 2 ] = -1.0e+10;
+  m_xmin_init = m_x[0];
 
   m_initloc = 0;
   m_minloc = -1;
 }
 
-void FIRST_MIN::updateChecksum(VariantID vid, size_t tune_idx)
+void FIRST_MIN::updateChecksum(VariantID RAJAPERF_UNUSED_ARG(vid), size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-  checksum[vid][tune_idx] += static_cast<long double>(m_minloc);
+  addToChecksum(m_minloc);
 }
 
 void FIRST_MIN::tearDown(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-  (void) vid;
   deallocData(m_x, vid);
 }
 

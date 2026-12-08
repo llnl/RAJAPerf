@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -14,8 +15,7 @@
 namespace rajaperf {
 namespace lcals {
 
-void FIRST_MIN::runKokkosVariant(VariantID vid,
-                                 size_t RAJAPERF_UNUSED_ARG(tune_idx)) {
+void FIRST_MIN::runKokkosVariant(VariantID vid) {
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
   const Index_type iend = getActualProblemSize();
@@ -32,8 +32,10 @@ void FIRST_MIN::runKokkosVariant(VariantID vid,
     Kokkos::fence();
     startTimer();
 
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("FIRST_MIN_1");
       // The third template argument, `Kokkos::HostSpace`, is the memory space
       // where the result will be stored; the result will be stored in the same
       // place the kernel is called from , i.e., the Host
@@ -57,6 +59,7 @@ void FIRST_MIN::runKokkosVariant(VariantID vid,
           reducer_type(min_result_obj));
 
       m_minloc = min_result_obj.loc;
+      RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
     }
     Kokkos::fence();
     stopTimer();
@@ -71,6 +74,8 @@ void FIRST_MIN::runKokkosVariant(VariantID vid,
 
   moveDataToHostFromKokkosView(x, x_view, iend);
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(FIRST_MIN, Kokkos, Kokkos_Lambda)
 
 } // end namespace lcals
 } // end namespace rajaperf

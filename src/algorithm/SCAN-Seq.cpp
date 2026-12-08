@@ -18,7 +18,7 @@ namespace algorithm
 {
 
 
-void SCAN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void SCAN::runSeqVariant(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
@@ -31,12 +31,15 @@ void SCAN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("SCAN_1");
         SCAN_PROLOGUE;
         for (Index_type i = ibegin; i < iend; ++i ) {
           SCAN_BODY;
         }
+        RP_CALI_SUBKERNEL_END("SCAN_1");
 
       }
       stopTimer();
@@ -48,8 +51,10 @@ void SCAN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
     case Lambda_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("SCAN_1");
         SCAN_PROLOGUE;
         auto scan_lam = [=, &scan_var](Index_type i) {
                           SCAN_BODY;
@@ -57,6 +62,7 @@ void SCAN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
         for (Index_type i = ibegin; i < iend; ++i ) {
           scan_lam(i);
         }
+        RP_CALI_SUBKERNEL_END("SCAN_1");
 
       }
       stopTimer();
@@ -66,10 +72,15 @@ void SCAN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 
     case RAJA_Seq : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      auto res{getHostResource()};
 
-        RAJA::exclusive_scan<RAJA::seq_exec>(RAJA_SCAN_ARGS);
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("SCAN_1");
+        RAJA::exclusive_scan<RAJA::seq_exec>(res, RAJA_SCAN_ARGS);
+        RP_CALI_SUBKERNEL_END("SCAN_1");
 
       }
       stopTimer();
@@ -85,6 +96,8 @@ void SCAN::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
   }
 
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(SCAN, Seq, Base_Seq, Lambda_Seq, RAJA_Seq)
 
 } // end namespace algorithm
 } // end namespace rajaperf

@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -31,9 +32,12 @@ void MEMCPY::runSeqVariantLibrary(VariantID vid)
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("MEMCPY_1");
         std::memcpy(MEMCPY_STD_ARGS);
+        RP_CALI_SUBKERNEL_END("MEMCPY_1");
 
       }
       stopTimer();
@@ -44,12 +48,15 @@ void MEMCPY::runSeqVariantLibrary(VariantID vid)
 #if defined(RUN_RAJA_SEQ)
     case RAJA_Seq : {
 
-      camp::resources::Host res = camp::resources::Host::get_default();
+      auto res{getHostResource()}; 
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("MEMCPY_1");
         res.memcpy(MEMCPY_STD_ARGS);
+        RP_CALI_SUBKERNEL_END("MEMCPY_1");
 
       }
       stopTimer();
@@ -79,11 +86,14 @@ void MEMCPY::runSeqVariantDefault(VariantID vid)
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("MEMCPY_1");
         for (Index_type i = ibegin; i < iend; ++i ) {
           MEMCPY_BODY;
         }
+        RP_CALI_SUBKERNEL_END("MEMCPY_1");
 
       }
       stopTimer();
@@ -99,11 +109,14 @@ void MEMCPY::runSeqVariantDefault(VariantID vid)
                            };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("MEMCPY_1");
         for (Index_type i = ibegin; i < iend; ++i ) {
           memcpy_lambda(i);
         }
+        RP_CALI_SUBKERNEL_END("MEMCPY_1");
 
       }
       stopTimer();
@@ -113,13 +126,19 @@ void MEMCPY::runSeqVariantDefault(VariantID vid)
 
     case RAJA_Seq : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      auto res{getHostResource()}; 
 
-        RAJA::forall<RAJA::seq_exec>( RAJA::RangeSegment(ibegin, iend),
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("MEMCPY_1");
+        RAJA::forall<RAJA::seq_exec>( res,
+          RAJA::RangeSegment(ibegin, iend),
           [=](Index_type i) {
             MEMCPY_BODY;
         });
+        RP_CALI_SUBKERNEL_END("MEMCPY_1");
 
       }
       stopTimer();
@@ -136,38 +155,19 @@ void MEMCPY::runSeqVariantDefault(VariantID vid)
 
 }
 
-void MEMCPY::runSeqVariant(VariantID vid, size_t tune_idx)
+void MEMCPY::defineSeqVariantTunings()
 {
-  size_t t = 0;
+  for (VariantID vid : {Base_Seq, Lambda_Seq, RAJA_Seq}) {
 
-  if (vid == Base_Seq || vid == RAJA_Seq) {
+    if (vid == Base_Seq || vid == RAJA_Seq) {
 
-    if (tune_idx == t) {
-
-      runSeqVariantLibrary(vid);
+      addVariantTuning<&MEMCPY::runSeqVariantLibrary>(vid, "library");
 
     }
 
-    t += 1;
+    addVariantTuning<&MEMCPY::runSeqVariantDefault>(vid, "default");
 
   }
-
-  if (tune_idx == t) {
-
-    runSeqVariantDefault(vid);
-
-  }
-
-  t += 1;
-}
-
-void MEMCPY::setSeqTuningDefinitions(VariantID vid)
-{
-  if (vid == Base_Seq || vid == RAJA_Seq) {
-    addVariantTuningName(vid, "library");
-  }
-
-  addVariantTuningName(vid, "default");
 }
 
 } // end namespace algorithm

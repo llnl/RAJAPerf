@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -9,6 +10,8 @@
 #include "REDUCE_STRUCT.hpp"
 
 #include "RAJA/RAJA.hpp"
+
+#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
 #include <limits>
 #include <iostream>
@@ -18,10 +21,9 @@ namespace rajaperf
 namespace basic
 {
 
-
-void REDUCE_STRUCT::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+template < size_t tune_idx >
+void REDUCE_STRUCT::runOpenMPVariant(VariantID vid)
 {
-#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
@@ -34,8 +36,10 @@ void REDUCE_STRUCT::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("REDUCE_STRUCT_1");
         Real_type xsum = m_init_sum; Real_type ysum = m_init_sum;
         Real_type xmin = m_init_min; Real_type ymin = m_init_min;
         Real_type xmax = m_init_max; Real_type ymax = m_init_max;
@@ -55,7 +59,8 @@ void REDUCE_STRUCT::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
         points.SetXMax(xmax);
         points.SetYMin(ymin); 
         points.SetYMax(ymax);
-        m_points=points;
+        m_points = points;
+        RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
 
       }
       stopTimer();
@@ -66,16 +71,18 @@ void REDUCE_STRUCT::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
     case Lambda_OpenMP : {
 
       auto reduce_struct_x_base_lam = [=](Index_type i) -> Real_type {
-                                   return points.x[i];
+                                   return x[i];
                                  };
 
       auto reduce_struct_y_base_lam = [=](Index_type i) -> Real_type {
-                                   return points.y[i];
+                                   return y[i];
                                  };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("REDUCE_STRUCT_1");
         Real_type xsum = m_init_sum; Real_type ysum = m_init_sum;
         Real_type xmin = m_init_min; Real_type ymin = m_init_min;
         Real_type xmax = m_init_max; Real_type ymax = m_init_max;
@@ -100,7 +107,8 @@ void REDUCE_STRUCT::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
         points.SetXMax(xmax);
         points.SetYMin(ymin);
         points.SetYMax(ymax);
-        m_points=points;
+        m_points = points;
+        RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
 
       } 
       stopTimer();
@@ -110,31 +118,87 @@ void REDUCE_STRUCT::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
 
     case RAJA_OpenMP : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
- 
-        RAJA::ReduceSum<RAJA::omp_reduce, Real_type> xsum(m_init_sum);
-        RAJA::ReduceSum<RAJA::omp_reduce, Real_type> ysum(m_init_sum);
-        RAJA::ReduceMin<RAJA::omp_reduce, Real_type> xmin(m_init_min); 
-        RAJA::ReduceMin<RAJA::omp_reduce, Real_type> ymin(m_init_min);
-        RAJA::ReduceMax<RAJA::omp_reduce, Real_type> xmax(m_init_max); 
-        RAJA::ReduceMax<RAJA::omp_reduce, Real_type> ymax(m_init_max);
+      auto res{getHostResource()};
 
-        RAJA::forall<RAJA::omp_parallel_for_exec>(
-          RAJA::RangeSegment(ibegin, iend), [=](Index_type i) {
-          REDUCE_STRUCT_BODY_RAJA;
-        });
+      if constexpr (tune_idx == 0) {
 
-        points.SetCenter((xsum.get()/(points.N)),
-                         (ysum.get()/(points.N)));
-        points.SetXMin((xmin.get())); 
-        points.SetXMax((xmax.get()));
-        points.SetYMin((ymin.get())); 
-        points.SetYMax((ymax.get()));
-        m_points=points;
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+          RP_CALI_SUBKERNEL_BEGIN("REDUCE_STRUCT_1");
+          RAJA::ReduceSum<RAJA::omp_reduce, Real_type> xsum(m_init_sum);
+          RAJA::ReduceSum<RAJA::omp_reduce, Real_type> ysum(m_init_sum);
+          RAJA::ReduceMin<RAJA::omp_reduce, Real_type> xmin(m_init_min); 
+          RAJA::ReduceMin<RAJA::omp_reduce, Real_type> ymin(m_init_min);
+          RAJA::ReduceMax<RAJA::omp_reduce, Real_type> xmax(m_init_max); 
+          RAJA::ReduceMax<RAJA::omp_reduce, Real_type> ymax(m_init_max);
+
+          RAJA::forall<RAJA::omp_parallel_for_exec>( res,
+            RAJA::RangeSegment(ibegin, iend), [=](Index_type i) {
+              REDUCE_STRUCT_BODY_RAJA;
+          });
+  
+          points.SetCenter((xsum.get()/(points.N)),
+                           (ysum.get()/(points.N)));
+          points.SetXMin((xmin.get())); 
+          points.SetXMax((xmax.get()));
+          points.SetYMin((ymin.get())); 
+          points.SetYMax((ymax.get()));
+          m_points = points;
+          RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
+
+        }
+        stopTimer();
+
+      } else if constexpr (tune_idx == 1) {
+
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+          RP_CALI_SUBKERNEL_BEGIN("REDUCE_STRUCT_1");
+          Real_type txsum = m_init_sum;
+          Real_type tysum = m_init_sum;
+          Real_type txmin = m_init_min;
+          Real_type tymin = m_init_min;
+          Real_type txmax = m_init_max;
+          Real_type tymax = m_init_max;
+
+          RAJA::forall<RAJA::omp_parallel_for_exec>( res,
+            RAJA::RangeSegment(ibegin, iend),
+            RAJA::expt::Reduce<RAJA::operators::plus>(&txsum),
+            RAJA::expt::Reduce<RAJA::operators::plus>(&tysum),
+            RAJA::expt::Reduce<RAJA::operators::minimum>(&txmin),
+            RAJA::expt::Reduce<RAJA::operators::minimum>(&tymin),
+            RAJA::expt::Reduce<RAJA::operators::maximum>(&txmax),
+            RAJA::expt::Reduce<RAJA::operators::maximum>(&tymax),
+            [=](Index_type i, 
+              RAJA::expt::ValOp<Real_type, RAJA::operators::plus>& xsum,
+              RAJA::expt::ValOp<Real_type, RAJA::operators::plus>& ysum,
+              RAJA::expt::ValOp<Real_type, RAJA::operators::minimum>& xmin,
+              RAJA::expt::ValOp<Real_type, RAJA::operators::minimum>& ymin,
+              RAJA::expt::ValOp<Real_type, RAJA::operators::maximum>& xmax,
+              RAJA::expt::ValOp<Real_type, RAJA::operators::maximum>& ymax ) {
+              REDUCE_STRUCT_BODY_RAJA;
+            }
+          );
+
+          points.SetCenter(static_cast<Real_type>(txsum)/(points.N),
+                           static_cast<Real_type>(tysum)/(points.N));
+          points.SetXMin(static_cast<Real_type>(txmin));
+          points.SetXMax(static_cast<Real_type>(txmax));
+          points.SetYMin(static_cast<Real_type>(tymin));
+          points.SetYMax(static_cast<Real_type>(tymax));
+          m_points = points;
+          RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
+
+        }
+        stopTimer();
+
+      } else {
+        getCout() << "\n  REDUCE_STRUCT : Unknown OpenMP tuning index = " << tune_idx << std::endl;
       }
-      stopTimer();
 
       break;
     }
@@ -145,10 +209,28 @@ void REDUCE_STRUCT::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
 
   }
 
-#else 
-  RAJA_UNUSED_VAR(vid);
-#endif
+}
+
+void REDUCE_STRUCT::defineOpenMPVariantTunings()
+{
+
+  for (VariantID vid : {Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP}) {
+
+    addVariantTuning<&REDUCE_STRUCT::runOpenMPVariant<0>>(
+        vid, "default");
+
+    if (vid == RAJA_OpenMP) {
+
+      addVariantTuning<&REDUCE_STRUCT::runOpenMPVariant<1>>(
+          vid, "new");
+
+    }
+
+  }
+
 }
 
 } // end namespace basic
 } // end namespace rajaperf
+
+#endif

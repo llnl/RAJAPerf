@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -68,6 +69,8 @@ __global__ void poly_floyd_warshall_lam(Index_type N,
 template < size_t block_size >
 void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
 
   auto res{getHipResource()};
@@ -77,7 +80,8 @@ void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
   if ( vid == Base_HIP ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       for (Index_type k = 0; k < N; ++k) {
 
@@ -85,11 +89,13 @@ void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
         POLY_FLOYD_WARSHALL_NBLOCKS_HIP;
         constexpr size_t shmem = 0;
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FLOYD_WARSHALL_k");
         RPlaunchHipKernel(
           (poly_floyd_warshall<POLY_FLOYD_WARSHALL_THREADS_PER_BLOCK_TEMPLATE_PARAMS_HIP>),
           nblocks, nthreads_per_block,
           shmem, res.get_stream(),
           pout, pin, k, N );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FLOYD_WARSHALL_k");
 
       }
 
@@ -99,7 +105,8 @@ void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
   } else if ( vid == Lambda_HIP ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       for (Index_type k = 0; k < N; ++k) {
 
@@ -112,12 +119,14 @@ void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
           POLYBENCH_FLOYD_WARSHALL_BODY;
         };
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FLOYD_WARSHALL_k");
         RPlaunchHipKernel(
           (poly_floyd_warshall_lam<POLY_FLOYD_WARSHALL_THREADS_PER_BLOCK_TEMPLATE_PARAMS_HIP,
                                    decltype(poly_floyd_warshall_lambda)>),
           nblocks, nthreads_per_block,
           shmem, res.get_stream(),
           N, poly_floyd_warshall_lambda );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FLOYD_WARSHALL_k");
 
       }
 
@@ -142,8 +151,10 @@ void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
       >;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FLOYD_WARSHALL_k");
       RAJA::kernel_resource<EXEC_POL>(
         RAJA::make_tuple(RAJA::RangeSegment{0, N},
                          RAJA::RangeSegment{0, N},
@@ -153,6 +164,7 @@ void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
           POLYBENCH_FLOYD_WARSHALL_BODY_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_FLOYD_WARSHALL_k");
 
     }
     stopTimer();
@@ -162,7 +174,7 @@ void POLYBENCH_FLOYD_WARSHALL::runHipVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_FLOYD_WARSHALL, Hip)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_FLOYD_WARSHALL, Hip, Base_HIP, Lambda_HIP, RAJA_HIP)
 
 } // end namespace polybench
 } // end namespace rajaperf

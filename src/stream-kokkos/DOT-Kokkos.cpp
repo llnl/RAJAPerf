@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -14,8 +15,7 @@
 namespace rajaperf {
 namespace stream {
 
-void DOT::runKokkosVariant(VariantID vid,
-                           size_t RAJAPERF_UNUSED_ARG(tune_idx)) {
+void DOT::runKokkosVariant(VariantID vid) {
 
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
@@ -33,8 +33,10 @@ void DOT::runKokkosVariant(VariantID vid,
     Kokkos::fence();
     startTimer();
 
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("DOT_1");
       Real_type dot = m_dot_init;
 
       parallel_reduce(
@@ -45,6 +47,7 @@ void DOT::runKokkosVariant(VariantID vid,
           },
           dot);
       m_dot += static_cast<Real_type>(dot);
+      RP_CALI_SUBKERNEL_END("DOT_1");
     }
 
     Kokkos::fence();
@@ -61,6 +64,8 @@ void DOT::runKokkosVariant(VariantID vid,
   moveDataToHostFromKokkosView(a, a_view, iend);
   moveDataToHostFromKokkosView(b, b_view, iend);
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(DOT, Kokkos, Kokkos_Lambda)
 
 } // end namespace stream
 } // end namespace rajaperf

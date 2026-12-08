@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -20,7 +21,7 @@ namespace apps
 {
 
 
-void ZONAL_ACCUMULATION_3D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void ZONAL_ACCUMULATION_3D::runOpenMPVariant(VariantID vid)
 {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
@@ -36,13 +37,16 @@ void ZONAL_ACCUMULATION_3D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUS
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("ZONAL_ACCUMULATION_3D_1");
         #pragma omp parallel for
         for (Index_type ii = ibegin ; ii < iend ; ++ii ) {
           ZONAL_ACCUMULATION_3D_BODY_INDEX;
           ZONAL_ACCUMULATION_3D_BODY;
         }
+        RP_CALI_SUBKERNEL_END("ZONAL_ACCUMULATION_3D_1");
 
       }
       stopTimer();
@@ -58,12 +62,15 @@ void ZONAL_ACCUMULATION_3D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUS
           };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("ZONAL_ACCUMULATION_3D_1");
         #pragma omp parallel for
         for (Index_type ii = ibegin ; ii < iend ; ++ii ) {
           zonal_accumulation_3d_lam(ii);
         }
+        RP_CALI_SUBKERNEL_END("ZONAL_ACCUMULATION_3D_1");
 
       }
       stopTimer();
@@ -73,19 +80,23 @@ void ZONAL_ACCUMULATION_3D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUS
 
     case RAJA_OpenMP : {
 
-      camp::resources::Resource working_res{camp::resources::Host::get_default()};
+      auto res{getHostResource()};
+
       RAJA::TypedListSegment<Index_type> zones(real_zones, iend,
-                                               working_res, RAJA::Unowned);
+                                               res, RAJA::Unowned);
 
       auto zonal_accumulation_3d_lam = [=](Index_type i) {
                                          ZONAL_ACCUMULATION_3D_BODY;
                                        };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        RAJA::forall<RAJA::omp_parallel_for_exec>(
+        RP_CALI_SUBKERNEL_BEGIN("ZONAL_ACCUMULATION_3D_1");
+        RAJA::forall<RAJA::omp_parallel_for_exec>( res,
           zones, zonal_accumulation_3d_lam);
+        RP_CALI_SUBKERNEL_END("ZONAL_ACCUMULATION_3D_1");
 
       }
       stopTimer();
@@ -103,6 +114,8 @@ void ZONAL_ACCUMULATION_3D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUS
   RAJA_UNUSED_VAR(vid);
 #endif
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(ZONAL_ACCUMULATION_3D, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
 
 } // end namespace apps
 } // end namespace rajaperf

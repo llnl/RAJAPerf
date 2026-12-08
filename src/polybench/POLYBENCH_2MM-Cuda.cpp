@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -110,6 +111,8 @@ __global__ void poly_2mm_2_lam(Index_type ni,  Index_type nl,
 template < size_t block_size >
 void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
 
   auto res{getCudaResource()};
@@ -119,13 +122,15 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
   if ( vid == Base_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       POLY_2MM_THREADS_PER_BLOCK_CUDA;
       constexpr size_t shmem = 0;
 
       POLY_2MM_1_NBLOCKS_CUDA;
       
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_1");
       RPlaunchCudaKernel(
         (poly_2mm_1<POLY_2MM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
         nblocks1, nthreads_per_block,
@@ -133,9 +138,11 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
         tmp, A, B,
         alpha,
         ni, nj, nk );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_1");
 
       POLY_2MM_2_NBLOCKS_CUDA;
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_2");
       RPlaunchCudaKernel(
         (poly_2mm_2<POLY_2MM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
         nblocks2, nthreads_per_block,
@@ -143,6 +150,7 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
         tmp, C, D,
         beta,
         ni, nl, nj );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_2");
 
     }
     stopTimer();
@@ -150,7 +158,8 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
   } else if (vid == Lambda_CUDA) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       POLY_2MM_THREADS_PER_BLOCK_CUDA;
       constexpr size_t shmem = 0;
@@ -165,12 +174,14 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
         POLYBENCH_2MM_BODY3;
       };
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_1");
       RPlaunchCudaKernel(
         (poly_2mm_1_lam<POLY_2MM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA,
                         decltype(poly_2mm_1_lambda)>),
         nblocks1, nthreads_per_block,
         shmem, res.get_stream(),
         ni, nj, poly_2mm_1_lambda );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_1");
 
       POLY_2MM_2_NBLOCKS_CUDA;
 
@@ -182,12 +193,14 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
         POLYBENCH_2MM_BODY6;
       };
      
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_2");
       RPlaunchCudaKernel( 
         (poly_2mm_2_lam<POLY_2MM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA,
                         decltype(poly_2mm_2_lambda)>),
         nblocks2, nthreads_per_block,
         shmem, res.get_stream(),
         ni, nl, poly_2mm_2_lambda );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_2");
 
     }
     stopTimer();
@@ -212,8 +225,10 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
       >;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_1");
       RAJA::kernel_param_resource<EXEC_POL>(
         RAJA::make_tuple(RAJA::RangeSegment{0, ni},
                          RAJA::RangeSegment{0, nj},
@@ -233,7 +248,9 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
           POLYBENCH_2MM_BODY3_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_1");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_2MM_2");
       RAJA::kernel_param_resource<EXEC_POL>(
         RAJA::make_tuple(RAJA::RangeSegment{0, ni},
                          RAJA::RangeSegment{0, nl},
@@ -253,6 +270,7 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
           POLYBENCH_2MM_BODY6_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_2MM_2");
 
     }
     stopTimer();
@@ -262,7 +280,7 @@ void POLYBENCH_2MM::runCudaVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_2MM, Cuda)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_2MM, Cuda, Base_CUDA, Lambda_CUDA, RAJA_CUDA)
 
 } // end namespace polybench
 } // end namespace rajaperf

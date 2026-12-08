@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -26,7 +27,7 @@ namespace polybench
   //
   const size_t threads_per_team = 256;
 
-void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
 
@@ -35,8 +36,10 @@ void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
   if ( vid == Base_OpenMPTarget ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_MVT_1");
       #pragma omp target is_device_ptr(x1,A,y1) device( did )
       #pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = 0; i < N; ++i ) {
@@ -46,7 +49,9 @@ void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
         }
         POLYBENCH_MVT_BODY3;
       }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_MVT_1");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_MVT_2");
       #pragma omp target is_device_ptr(x2,A,y2) device( did )
       #pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = 0; i < N; ++i ) {
@@ -56,11 +61,14 @@ void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
         }
         POLYBENCH_MVT_BODY6;
       }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_MVT_2");
 
     }
     stopTimer();
 
   } else if (vid == RAJA_OpenMPTarget) {
+
+    auto res{getOmpTargetResource()};
 
     POLYBENCH_MVT_VIEWS_RAJA;
 
@@ -76,14 +84,17 @@ void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
       >;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RAJA::region<RAJA::seq_region>( [=]() {
 
-        RAJA::kernel_param<EXEC_POL>(
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_MVT_1");
+        RAJA::kernel_param_resource<EXEC_POL>(
           RAJA::make_tuple(RAJA::RangeSegment{0, N},
                            RAJA::RangeSegment{0, N}),
           RAJA::tuple<Real_type>{0.0},
+          res,
 
           [=] (Real_type &dot) {
             POLYBENCH_MVT_BODY1_RAJA;
@@ -96,11 +107,14 @@ void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
           }
 
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_MVT_1");
 
-        RAJA::kernel_param<EXEC_POL>(
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_MVT_2");
+        RAJA::kernel_param_resource<EXEC_POL>(
           RAJA::make_tuple(RAJA::RangeSegment{0, N},
                            RAJA::RangeSegment{0, N}),
           RAJA::tuple<Real_type>{0.0},
+          res,
 
           [=] (Real_type &dot) {
             POLYBENCH_MVT_BODY4_RAJA;
@@ -113,6 +127,7 @@ void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
           }
 
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_MVT_2");
 
       }); // end sequential region (for single-source code)
 
@@ -124,6 +139,8 @@ void POLYBENCH_MVT::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
   }
 
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_MVT, OpenMPTarget, Base_OpenMPTarget, RAJA_OpenMPTarget)
 
 } // end namespace polybench
 } // end namespace rajaperf

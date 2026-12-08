@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -91,6 +92,8 @@ __global__ void halo_exchange_fused_unpack(Real_ptr* unpack_buffer_ptrs, Int_ptr
 template < size_t block_size >
 void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
 
   auto res{getCudaResource()};
@@ -102,7 +105,8 @@ void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
     HALO_EXCHANGE_FUSED_MANUAL_FUSER_SETUP_CUDA;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       constexpr size_t shmem = 0;
 
@@ -133,6 +137,7 @@ void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
       Index_type pack_len_ave = (pack_len_sum + pack_index-1) / pack_index;
       dim3 pack_nthreads_per_block(block_size);
       dim3 pack_nblocks((pack_len_ave + block_size-1) / block_size, pack_index);
+      RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_pack");
       RPlaunchCudaKernel( (halo_exchange_fused_pack<block_size>),
                           pack_nblocks, pack_nthreads_per_block,
                           shmem, res.get_stream(),
@@ -140,15 +145,16 @@ void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
                           pack_list_ptrs,
                           pack_var_ptrs,
                           pack_len_ptrs);
+      RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_pack");
       if (separate_buffers) {
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Index_type len = pack_index_list_lengths[l];
-          copyData(DataSpace::Host, send_buffers[l],
-                   dataSpace, pack_buffers[l],
-                   len*num_vars);
+          CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMemcpyAsync,
+              send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type),
+              cudaMemcpyDefault, res.get_stream() );
         }
       }
-      cudaErrchk( cudaStreamSynchronize( res.get_stream() ) );
+      CAMP_CUDA_API_INVOKE_AND_CHECK( cudaStreamSynchronize, res.get_stream() );
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Index_type len = pack_index_list_lengths[l];
         MPI_Isend(send_buffers[l], len*num_vars, Real_MPI_type,
@@ -165,9 +171,9 @@ void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
         Int_ptr list = unpack_index_lists[l];
         Index_type len = unpack_index_list_lengths[l];
         if (separate_buffers) {
-          copyData(dataSpace, unpack_buffers[l],
-                   DataSpace::Host, recv_buffers[l],
-                   len*num_vars);
+          CAMP_CUDA_API_INVOKE_AND_CHECK( cudaMemcpyAsync,
+              unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type),
+              cudaMemcpyDefault, res.get_stream() );
         }
 
         for (Index_type v = 0; v < num_vars; ++v) {
@@ -184,6 +190,7 @@ void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
       Index_type unpack_len_ave = (unpack_len_sum + unpack_index-1) / unpack_index;
       dim3 unpack_nthreads_per_block(block_size);
       dim3 unpack_nblocks((unpack_len_ave + block_size-1) / block_size, unpack_index);
+      RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_unpack");
       RPlaunchCudaKernel( (halo_exchange_fused_unpack<block_size>),
                           unpack_nblocks, unpack_nthreads_per_block,
                           shmem, res.get_stream(),
@@ -191,7 +198,8 @@ void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
                           unpack_list_ptrs,
                           unpack_var_ptrs,
                           unpack_len_ptrs);
-      cudaErrchk( cudaStreamSynchronize( res.get_stream() ) );
+      RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
+      CAMP_CUDA_API_INVOKE_AND_CHECK( cudaStreamSynchronize, res.get_stream() );
 
       MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
 
@@ -208,6 +216,8 @@ void HALO_EXCHANGE_FUSED::runCudaVariantDirect(VariantID vid)
 template < size_t block_size, typename dispatch_helper >
 void HALO_EXCHANGE_FUSED::runCudaVariantWorkGroup(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
 
   auto res{getCudaResource()};
@@ -254,7 +264,8 @@ void HALO_EXCHANGE_FUSED::runCudaVariantWorkGroup(VariantID vid)
     pool_unpack.reserve(num_neighbors * num_vars, 1024ull*1024ull);
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Index_type len = unpack_index_list_lengths[l];
@@ -273,13 +284,13 @@ void HALO_EXCHANGE_FUSED::runCudaVariantWorkGroup(VariantID vid)
         }
       }
       workgroup group_pack = pool_pack.instantiate();
+      RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_pack");
       worksite site_pack = group_pack.run(res);
+      RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_pack");
       if (separate_buffers) {
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Index_type len = pack_index_list_lengths[l];
-          copyData(DataSpace::Host, send_buffers[l],
-                   dataSpace, pack_buffers[l],
-                   len*num_vars);
+          res.memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
         }
       }
       res.wait();
@@ -296,9 +307,7 @@ void HALO_EXCHANGE_FUSED::runCudaVariantWorkGroup(VariantID vid)
         Int_ptr list = unpack_index_lists[l];
         Index_type len = unpack_index_list_lengths[l];
         if (separate_buffers) {
-          copyData(dataSpace, unpack_buffers[l],
-                   DataSpace::Host, recv_buffers[l],
-                   len*num_vars);
+          res.memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
         }
 
         for (Index_type v = 0; v < num_vars; ++v) {
@@ -308,7 +317,9 @@ void HALO_EXCHANGE_FUSED::runCudaVariantWorkGroup(VariantID vid)
         }
       }
       workgroup group_unpack = pool_unpack.instantiate();
+      RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_unpack");
       worksite site_unpack = group_unpack.run(res);
+      RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
       res.wait();
 
       MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
@@ -321,95 +332,55 @@ void HALO_EXCHANGE_FUSED::runCudaVariantWorkGroup(VariantID vid)
   }
 }
 
-void HALO_EXCHANGE_FUSED::runCudaVariant(VariantID vid, size_t tune_idx)
+
+void HALO_EXCHANGE_FUSED::defineCudaVariantTunings()
 {
-  size_t t = 0;
 
-  if (vid == Base_CUDA) {
+  for (VariantID vid : {Base_CUDA, RAJA_CUDA}) {
 
-    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
+    if (vid == Base_CUDA) {
 
-      if (run_params.numValidGPUBlockSize() == 0u ||
-          run_params.validGPUBlockSize(block_size)) {
+      seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
 
-        if (tune_idx == t) {
+        if (run_params.numValidGPUBlockSize() == 0u ||
+            run_params.validGPUBlockSize(block_size)) {
 
-          runCudaVariantDirect<block_size>(vid);
+          addVariantTuning<&HALO_EXCHANGE_FUSED::runCudaVariantDirect<
+                                block_size>>(
+              vid, "direct_"+std::to_string(block_size));
 
         }
 
-        t += 1;
+      });
 
-      }
+    }
 
-    });
+    if (vid == RAJA_CUDA) {
 
-  }
+      seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
 
-  if (vid == RAJA_CUDA) {
+        if (run_params.numValidGPUBlockSize() == 0u ||
+            run_params.validGPUBlockSize(block_size)) {
 
-    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
+          seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
 
-      if (run_params.numValidGPUBlockSize() == 0u ||
-          run_params.validGPUBlockSize(block_size)) {
+            addVariantTuning<&HALO_EXCHANGE_FUSED::runCudaVariantWorkGroup<
+                                 decltype(block_size){},
+                                 decltype(dispatch_helper)>>(
+                vid, decltype(dispatch_helper)::get_name()+"_"+std::to_string(block_size));
 
-        seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
+          });
 
-          if (tune_idx == t) {
+        }
 
-            runCudaVariantWorkGroup<decltype(block_size){}, decltype(dispatch_helper)>(vid);
+      });
 
-          }
-
-          t += 1;
-
-        });
-
-      }
-
-    });
+    }
 
   }
 
 }
 
-void HALO_EXCHANGE_FUSED::setCudaTuningDefinitions(VariantID vid)
-{
-  if (vid == Base_CUDA) {
-
-    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
-
-      if (run_params.numValidGPUBlockSize() == 0u ||
-          run_params.validGPUBlockSize(block_size)) {
-
-        addVariantTuningName(vid, "direct_"+std::to_string(block_size));
-
-      }
-
-    });
-
-  }
-
-  if (vid == RAJA_CUDA) {
-
-    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
-
-      if (run_params.numValidGPUBlockSize() == 0u ||
-          run_params.validGPUBlockSize(block_size)) {
-
-        seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
-
-          addVariantTuningName(vid, decltype(dispatch_helper)::get_name()+"_"+std::to_string(block_size));
-
-        });
-
-      }
-
-    });
-
-  }
-
-}
 } // end namespace comm
 } // end namespace rajaperf
 

@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -20,35 +21,47 @@ HALO_PACKING_FUSED::HALO_PACKING_FUSED(const RunParams& params)
 {
   setDefaultReps(200);
 
-  m_num_vars = s_num_vars_default;
-  m_var_size = m_grid_plus_halo_size ;
+  m_num_vars = params.getHaloNumVars();
 
-  setItsPerRep( m_num_vars * (m_var_size - getActualProblemSize()) );
-  setKernelsPerRep( 2 );
-  setBytesPerRep( (0*sizeof(Int_type)  + 1*sizeof(Int_type) ) * getItsPerRep() +  // pack
-                  (1*sizeof(Real_type) + 1*sizeof(Real_type)) * getItsPerRep() +  // pack
-                  (0*sizeof(Int_type)  + 1*sizeof(Int_type) ) * getItsPerRep() +  // unpack
-                  (1*sizeof(Real_type) + 1*sizeof(Real_type)) * getItsPerRep() ); // unpack
-  setFLOPsPerRep(0);
+  setSize(params.getTargetSize(getDefaultProblemSize()),
+          params.getReps(getDefaultReps()));
+
+  setChecksumConsistency(ChecksumConsistency::Consistent);
+  setChecksumTolerance(ChecksumTolerance::zero);
+
+  setComplexity(Complexity::N_to_the_two_thirds);
+
+  setMaxPerfectLoopDimensions(1);
+  setProblemDimensionality(3);
 
   setUsesFeature(Workgroup);
 
-  setVariantDefined( Base_Seq );
-  setVariantDefined( Lambda_Seq );
-  setVariantDefined( RAJA_Seq );
+  addVariantTunings();
+}
 
-  setVariantDefined( Base_OpenMP );
-  setVariantDefined( Lambda_OpenMP );
-  setVariantDefined( RAJA_OpenMP );
+void HALO_PACKING_FUSED::setSize(Index_type target_size, Index_type target_reps)
+{
+  setSize_base(target_size, target_reps);
 
-  setVariantDefined( Base_OpenMPTarget );
-  setVariantDefined( RAJA_OpenMPTarget );
+  m_var_size = m_grid_plus_halo_size ;
 
-  setVariantDefined( Base_CUDA );
-  setVariantDefined( RAJA_CUDA );
+  setItsPerRep( 2 * m_num_vars * m_halo_size );
+  setKernelsPerRep( 2 );
 
-  setVariantDefined( Base_HIP );
-  setVariantDefined( RAJA_HIP );
+  setBytesAllocatedPerRep( 2*sizeof(Int_type) * m_halo_size + // pack_index_lists, unpack_index_lists
+                           2*sizeof(Real_type) * m_num_vars * m_halo_size + // pack_buffers, unpack_buffers (ignore send_buffers, unpack_buffers)
+                           1*sizeof(Real_type) * m_num_vars * m_var_size );  // vars
+  setBytesReadPerRep( 1*sizeof(Int_type) * m_num_vars * m_halo_size +   // pack_index_lists
+                      1*sizeof(Real_type) * m_num_vars * m_halo_size +  // vars
+
+                      1*sizeof(Int_type) * m_num_vars * m_halo_size +   // unpack_index_lists
+                      1*sizeof(Real_type) * m_num_vars * m_halo_size ); // unpack_buffers
+  setBytesWrittenPerRep( 1*sizeof(Real_type) * m_num_vars * m_halo_size +  // pack_buffers
+
+                         1*sizeof(Real_type) * m_num_vars * m_halo_size ); // vars
+  setBytesModifyWrittenPerRep( 0 );
+  setBytesAtomicModifyWrittenPerRep( 0 );
+  setFLOPsPerRep(0);
 }
 
 HALO_PACKING_FUSED::~HALO_PACKING_FUSED()
@@ -59,12 +72,11 @@ void HALO_PACKING_FUSED::setUp(VariantID vid, size_t tune_idx)
 {
   int my_mpi_rank = 0;
   const int mpi_dims[3] = {1,1,1};
-  setUp_base(my_mpi_rank, mpi_dims, vid, tune_idx);
+  setUp_base(my_mpi_rank, mpi_dims, m_num_vars, vid, tune_idx);
 
-  m_vars.resize(m_num_vars, nullptr);
+  allocAndInitDataConst(DataSpace::Host, m_vars, m_num_vars, nullptr);
   for (Index_type v = 0; v < m_num_vars; ++v) {
-    allocAndInitData(m_vars[v], m_var_size, vid);
-    auto reset_var = scopedMoveData(m_vars[v], m_var_size, vid);
+    auto reset_var = allocAndInitDataForInit(m_vars[v], m_var_size, vid);
 
     Real_ptr var = m_vars[v];
 
@@ -72,40 +84,12 @@ void HALO_PACKING_FUSED::setUp(VariantID vid, size_t tune_idx)
       var[i] = i + v;
     }
   }
-
-  const bool separate_buffers = (getMPIDataSpace(vid) == DataSpace::Copy);
-
-  m_pack_buffers.resize(s_num_neighbors, nullptr);
-  m_send_buffers.resize(s_num_neighbors, nullptr);
-  for (Index_type l = 0; l < s_num_neighbors; ++l) {
-    Index_type buffer_len = m_num_vars * m_pack_index_list_lengths[l];
-    if (separate_buffers) {
-      allocAndInitData(getDataSpace(vid), m_pack_buffers[l], buffer_len);
-      allocAndInitData(DataSpace::Host, m_send_buffers[l], buffer_len);
-    } else {
-      allocAndInitData(getMPIDataSpace(vid), m_pack_buffers[l], buffer_len);
-      m_send_buffers[l] = m_pack_buffers[l];
-    }
-  }
-
-  m_unpack_buffers.resize(s_num_neighbors, nullptr);
-  m_recv_buffers.resize(s_num_neighbors, nullptr);
-  for (Index_type l = 0; l < s_num_neighbors; ++l) {
-    Index_type buffer_len = m_num_vars * m_unpack_index_list_lengths[l];
-    if (separate_buffers) {
-      allocAndInitData(getDataSpace(vid), m_unpack_buffers[l], buffer_len);
-      allocAndInitData(DataSpace::Host, m_recv_buffers[l], buffer_len);
-    } else {
-      allocAndInitData(getMPIDataSpace(vid), m_unpack_buffers[l], buffer_len);
-      m_recv_buffers[l] = m_unpack_buffers[l];
-    }
-  }
 }
 
-void HALO_PACKING_FUSED::updateChecksum(VariantID vid, size_t tune_idx)
+void HALO_PACKING_FUSED::updateChecksum(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-  for (Real_ptr var : m_vars) {
-    checksum[vid][tune_idx] += calcChecksum(var, m_var_size, vid);
+  for (Index_type v = 0; v < m_num_vars; ++v) {
+    addToChecksum(m_vars[v], m_var_size, vid);
   }
 
   const bool separate_buffers = (getMPIDataSpace(vid) == DataSpace::Copy);
@@ -113,43 +97,19 @@ void HALO_PACKING_FUSED::updateChecksum(VariantID vid, size_t tune_idx)
   for (Index_type l = 0; l < s_num_neighbors; ++l) {
     Index_type buffer_len = m_num_vars * m_pack_index_list_lengths[l];
     if (separate_buffers) {
-      checksum[vid][tune_idx] += calcChecksum(DataSpace::Host, m_send_buffers[l], buffer_len, vid);
+      addToChecksum(DataSpace::Host, m_send_buffers[l], buffer_len);
     } else {
-      checksum[vid][tune_idx] += calcChecksum(getMPIDataSpace(vid), m_send_buffers[l], buffer_len, vid);
+      addToChecksum(getMPIDataSpace(vid), m_send_buffers[l], buffer_len);
     }
   }
 }
 
 void HALO_PACKING_FUSED::tearDown(VariantID vid, size_t tune_idx)
 {
-  const bool separate_buffers = (getMPIDataSpace(vid) == DataSpace::Copy);
-
-  for (int l = 0; l < s_num_neighbors; ++l) {
-    if (separate_buffers) {
-      deallocData(DataSpace::Host, m_recv_buffers[l]);
-      deallocData(getDataSpace(vid), m_unpack_buffers[l]);
-    } else {
-      deallocData(getMPIDataSpace(vid), m_unpack_buffers[l]);
-    }
-  }
-  m_recv_buffers.clear();
-  m_unpack_buffers.clear();
-
-  for (int l = 0; l < s_num_neighbors; ++l) {
-    if (separate_buffers) {
-      deallocData(DataSpace::Host, m_send_buffers[l]);
-      deallocData(getDataSpace(vid), m_pack_buffers[l]);
-    } else {
-      deallocData(getMPIDataSpace(vid), m_pack_buffers[l]);
-    }
-  }
-  m_send_buffers.clear();
-  m_pack_buffers.clear();
-
   for (int v = 0; v < m_num_vars; ++v) {
     deallocData(m_vars[v], vid);
   }
-  m_vars.clear();
+  deallocData(DataSpace::Host, m_vars);
 
   tearDown_base(vid, tune_idx);
 }

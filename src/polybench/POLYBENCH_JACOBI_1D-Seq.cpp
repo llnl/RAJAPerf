@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -19,36 +20,39 @@ namespace polybench
 {
 
 
-void POLYBENCH_JACOBI_1D::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void POLYBENCH_JACOBI_1D::runSeqVariant(VariantID vid)
 {
   const Index_type run_reps= getRunReps();
 
   POLYBENCH_JACOBI_1D_DATA_SETUP;
 
+#if defined(RUN_RAJA_SEQ)
   auto poly_jacobi1d_lam1 = [=] (Index_type i) {
                               POLYBENCH_JACOBI_1D_BODY1;
                             };
   auto poly_jacobi1d_lam2 = [=] (Index_type i) {
                               POLYBENCH_JACOBI_1D_BODY2;
                             };
+#endif
 
   switch ( vid ) {
 
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        for (Index_type t = 0; t < tsteps; ++t) {
-
-          for (Index_type i = 1; i < N-1; ++i ) {
-            POLYBENCH_JACOBI_1D_BODY1;
-          }
-          for (Index_type i = 1; i < N-1; ++i ) {
-            POLYBENCH_JACOBI_1D_BODY2;
-          }
-
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_1");
+        for (Index_type i = 1; i < N-1; ++i ) {
+          POLYBENCH_JACOBI_1D_BODY1;
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_1");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_2");
+        for (Index_type i = 1; i < N-1; ++i ) {
+          POLYBENCH_JACOBI_1D_BODY2;
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_2");
 
       }
       stopTimer();
@@ -61,18 +65,19 @@ void POLYBENCH_JACOBI_1D::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
     case Lambda_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        for (Index_type t = 0; t < tsteps; ++t) {
-
-          for (Index_type i = 1; i < N-1; ++i ) {
-            poly_jacobi1d_lam1(i);
-          }
-          for (Index_type i = 1; i < N-1; ++i ) {
-            poly_jacobi1d_lam2(i);
-          }
-
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_1");
+        for (Index_type i = 1; i < N-1; ++i ) {
+          poly_jacobi1d_lam1(i);
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_1");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_2");
+        for (Index_type i = 1; i < N-1; ++i ) {
+          poly_jacobi1d_lam2(i);
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_2");
 
       }
       stopTimer();
@@ -82,20 +87,25 @@ void POLYBENCH_JACOBI_1D::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
 
     case RAJA_Seq : {
 
+      auto res{getHostResource()};
+
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        for (Index_type t = 0; t < tsteps; ++t) {
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_1");
+        RAJA::forall<RAJA::seq_exec> ( res,
+          RAJA::RangeSegment{1, N-1},
+          poly_jacobi1d_lam1
+        );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_1");
 
-          RAJA::forall<RAJA::seq_exec> ( RAJA::RangeSegment{1, N-1},
-            poly_jacobi1d_lam1
-          );
-
-          RAJA::forall<RAJA::seq_exec> ( RAJA::RangeSegment{1, N-1},
-            poly_jacobi1d_lam2
-          );
-
-        }
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_2");
+        RAJA::forall<RAJA::seq_exec> ( res,
+          RAJA::RangeSegment{1, N-1},
+          poly_jacobi1d_lam2
+        );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_2");
 
       }
       stopTimer();
@@ -111,6 +121,8 @@ void POLYBENCH_JACOBI_1D::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
   }
 
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_JACOBI_1D, Seq, Base_Seq, Lambda_Seq, RAJA_Seq)
 
 } // end namespace polybench
 } // end namespace rajaperf

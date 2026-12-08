@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -22,7 +23,7 @@ namespace apps
 {
 
 
-void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
 
@@ -31,8 +32,10 @@ void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
   if ( vid == Base_OpenMPTarget ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("LTIMES_NOVIEW_1");
       #pragma omp target is_device_ptr(phidat, elldat, psidat) device( did )
       #pragma omp teams distribute parallel for schedule(static, 1) collapse(3)
       for (Index_type z = 0; z < num_z; ++z ) {
@@ -44,11 +47,14 @@ void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
           }
         }
       }
+      RP_CALI_SUBKERNEL_END("LTIMES_NOVIEW_1");
 
     }
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {
+
+    auto res{getOmpTargetResource()};
 
     using EXEC_POL =
       RAJA::KernelPolicy<
@@ -61,15 +67,20 @@ void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
       >;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-      RAJA::kernel<EXEC_POL>( RAJA::make_tuple(RAJA::RangeSegment(0, num_d),
-                                               RAJA::RangeSegment(0, num_z),
-                                               RAJA::RangeSegment(0, num_g),
-                                               RAJA::RangeSegment(0, num_m)),
+      RP_CALI_SUBKERNEL_BEGIN("LTIMES_NOVIEW_1");
+      RAJA::kernel_resource<EXEC_POL>(
+        RAJA::make_tuple(RAJA::RangeSegment(0, num_d),
+                         RAJA::RangeSegment(0, num_z),
+                         RAJA::RangeSegment(0, num_g),
+                         RAJA::RangeSegment(0, num_m)),
+        res,
         [=] (Index_type d, Index_type z, Index_type g, Index_type m) {
         LTIMES_NOVIEW_BODY;
       });
+      RP_CALI_SUBKERNEL_END("LTIMES_NOVIEW_1");
 
     }
     stopTimer();
@@ -77,6 +88,27 @@ void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid, size_t RAJAPERF_UNUSED
   } else {
      getCout() << "\n LTIMES_NOVIEW : Unknown OMP Target variant id = " << vid << std::endl;
   }
+}
+
+void LTIMES_NOVIEW::defineOpenMPTargetVariantTunings()
+{
+
+  for (VariantID vid : {Base_OpenMPTarget, RAJA_OpenMPTarget}) {
+
+    if (vid == RAJA_OpenMPTarget) {
+
+      addVariantTuning<&LTIMES_NOVIEW::runOpenMPTargetVariant>(
+          vid, "kernel");
+
+    } else {
+
+      addVariantTuning<&LTIMES_NOVIEW::runOpenMPTargetVariant>(
+          vid, "default");
+
+    }
+
+  }
+
 }
 
 } // end namespace apps

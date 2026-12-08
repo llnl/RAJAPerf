@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -18,7 +19,7 @@ namespace rajaperf
 namespace polybench
 {
 
-void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void POLYBENCH_ATAX::runSeqVariant(VariantID vid)
 {
   const Index_type run_reps= getRunReps();
 
@@ -29,8 +30,10 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ATAX_1");
         for (Index_type i = 0; i < N; ++i ) {
           POLYBENCH_ATAX_BODY1;
           for (Index_type j = 0; j < N; ++j ) {
@@ -38,7 +41,9 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
           }
           POLYBENCH_ATAX_BODY3;
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_ATAX_1");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ATAX_2");
         for (Index_type j = 0; j < N; ++j ) {
           POLYBENCH_ATAX_BODY4;
           for (Index_type i = 0; i < N; ++i ) {
@@ -46,6 +51,7 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
           }
           POLYBENCH_ATAX_BODY6;
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_ATAX_2");
 
       }
       stopTimer();
@@ -75,8 +81,10 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
                                   };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ATAX_1");
         for (Index_type i = 0; i < N; ++i ) {
           POLYBENCH_ATAX_BODY1;
           for (Index_type j = 0; j < N; ++j ) {
@@ -84,7 +92,9 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
           }
           poly_atax_base_lam3(i, dot);
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_ATAX_1");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ATAX_2");
         for (Index_type j = 0; j < N; ++j ) {
           POLYBENCH_ATAX_BODY4;
           for (Index_type i = 0; i < N; ++i ) {
@@ -92,6 +102,7 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
           }
           poly_atax_base_lam6(j, dot);
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_ATAX_2");
 
       }
       stopTimer();
@@ -100,6 +111,8 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
     }
 
     case RAJA_Seq : {
+
+      auto res{getHostResource()};
 
       POLYBENCH_ATAX_VIEWS_RAJA;
 
@@ -146,29 +159,36 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
 
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        RAJA::kernel_param<EXEC_POL1>(
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ATAX_1");
+        RAJA::kernel_param_resource<EXEC_POL1>(
           RAJA::make_tuple(RAJA::RangeSegment{0, N},
                            RAJA::RangeSegment{0, N}),
           RAJA::tuple<Real_type>{0.0},
+          res,
 
           poly_atax_lam1,
           poly_atax_lam2,
           poly_atax_lam3
 
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_ATAX_1");
 
-        RAJA::kernel_param<EXEC_POL2>(
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ATAX_2");
+        RAJA::kernel_param_resource<EXEC_POL2>(
           RAJA::make_tuple(RAJA::RangeSegment{0, N},
                            RAJA::RangeSegment{0, N}),
           RAJA::tuple<Real_type>{0.0},
+          res,
 
           poly_atax_lam4,
           poly_atax_lam5,
           poly_atax_lam6
 
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_ATAX_2");
 
       }
       stopTimer();
@@ -184,6 +204,8 @@ void POLYBENCH_ATAX::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tun
   }
 
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_ATAX, Seq, Base_Seq, Lambda_Seq, RAJA_Seq)
 
 } // end namespace polybench
 } // end namespace rajaperf

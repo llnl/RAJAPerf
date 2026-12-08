@@ -14,7 +14,7 @@
 namespace rajaperf {
 namespace basic {
 
-void ARRAY_OF_PTRS::runKokkosVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx)) {
+void ARRAY_OF_PTRS::runKokkosVariant(VariantID vid) {
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
   const Index_type iend = getActualProblemSize();
@@ -22,7 +22,7 @@ void ARRAY_OF_PTRS::runKokkosVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
   ARRAY_OF_PTRS_DATA_SETUP;
 
   using view_type = std::decay_t<decltype(getViewFromPointer(x[0], iend))>;
-  auto x_view[ARRAY_OF_PTRS_MAX_ARRAY_SIZE];
+  view_type x_view[ARRAY_OF_PTRS_MAX_ARRAY_SIZE];
   for (Index_type a = 0; a < array_size; ++a) {
     x_view[a] = getViewFromPointer(x[a], iend) ;
   }
@@ -35,16 +35,19 @@ void ARRAY_OF_PTRS::runKokkosVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
     Kokkos::fence();
     startTimer();
 
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+      RP_CALI_SUBKERNEL_BEGIN("ARRAY_OF_PTRS_1");
       Kokkos::parallel_for(
           "ARRAY_OF_PTRS-Kokkos Kokkos_Lambda",
           Kokkos::RangePolicy<Kokkos::DefaultExecutionSpace>(ibegin, iend),
           KOKKOS_LAMBDA(Index_type i) {
             y_view[i] = 0.0;
             for (Index_type a = 0; a < array_size; ++a) {
-              y_view[i] += a * x_view[a][i];
+              y_view[i] += x_view[a][i];
             }
           });
+      RP_CALI_SUBKERNEL_END("ARRAY_OF_PTRS_1");
     }
 
     Kokkos::fence();
@@ -62,6 +65,8 @@ void ARRAY_OF_PTRS::runKokkosVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
 
   moveDataToHostFromKokkosView(y, y_view, iend);
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(ARRAY_OF_PTRS, Kokkos, Kokkos_Lambda)
 
 } // end namespace basic
 } // end namespace rajaperf

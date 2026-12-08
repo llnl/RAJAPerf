@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -21,51 +22,93 @@ namespace rajaperf
 namespace apps
 {
 
+using namespace ltimes_idx;
+
 //
 // Define thread block shape for CUDA execution
 //
-#define m_block_sz (32)
-#define g_block_sz (gpu_block_size::greater_of_squarest_factor_pair(block_size/m_block_sz))
-#define z_block_sz (gpu_block_size::lesser_of_squarest_factor_pair(block_size/m_block_sz))
+#define LTIMES_M_THREADS_PER_BLOCK_CUDA \
+  dim3 nthreads_per_block(static_cast<size_t>(*num_m), 1, 1);
 
-#define LTIMES_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA \
-  m_block_sz, g_block_sz, z_block_sz
+#define LTIMES_M_NBLOCKS_CUDA \
+  dim3 nblocks(static_cast<size_t>(*num_z), \
+               static_cast<size_t>(*num_g), \
+               1);
 
-#define LTIMES_THREADS_PER_BLOCK_CUDA \
-  dim3 nthreads_per_block(LTIMES_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA); \
-  static_assert(m_block_sz*g_block_sz*z_block_sz == block_size, "Invalid block_size");
+#define zgm_m_block_sz (32)
+#define zgm_g_block_sz (integer::greater_of_squarest_factor_pair(block_size/zgm_m_block_sz))
+#define zgm_z_block_sz (integer::lesser_of_squarest_factor_pair(block_size/zgm_m_block_sz))
 
-#define LTIMES_NBLOCKS_CUDA \
-  dim3 nblocks(static_cast<size_t>(RAJA_DIVIDE_CEILING_INT(num_m, m_block_sz)), \
-               static_cast<size_t>(RAJA_DIVIDE_CEILING_INT(num_g, g_block_sz)), \
-               static_cast<size_t>(RAJA_DIVIDE_CEILING_INT(num_z, z_block_sz)));
+#define LTIMES_ZGM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA \
+  zgm_m_block_sz, zgm_g_block_sz, zgm_z_block_sz
 
+#define LTIMES_ZGM_THREADS_PER_BLOCK_CUDA \
+  dim3 nthreads_per_block(LTIMES_ZGM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA); \
+  static_assert(zgm_m_block_sz*zgm_g_block_sz*zgm_z_block_sz == block_size, "Invalid block_size");
+
+#define LTIMES_ZGM_NBLOCKS_CUDA \
+  dim3 nblocks(static_cast<size_t>(RAJA_DIVIDE_CEILING_INT(*num_m, zgm_m_block_sz)), \
+               static_cast<size_t>(RAJA_DIVIDE_CEILING_INT(*num_g, zgm_g_block_sz)), \
+               static_cast<size_t>(RAJA_DIVIDE_CEILING_INT(*num_z, zgm_z_block_sz)));
+
+
+__global__ void ltimes_block_moments(PHI_VIEW phi, ELL_VIEW ell, PSI_VIEW psi,
+                       ID num_d, IM num_m, IG num_g, IZ num_z)
+{
+   IM m_begin(threadIdx.x);
+   IM m_stride(blockDim.x);
+   IG g(blockIdx.y);
+   IZ z(blockIdx.x);
+
+   if (g < num_g && z < num_z) {
+     for (IM m(m_begin); m < num_m; m += m_stride) {
+       for (ID d(0); d < num_d; ++d ) {
+         LTIMES_BODY;
+       }
+     }
+   }
+}
 
 template < size_t m_block_size, size_t g_block_size, size_t z_block_size >
 __launch_bounds__(m_block_size*g_block_size*z_block_size)
-__global__ void ltimes(Real_ptr phidat, Real_ptr elldat, Real_ptr psidat,
-                       Index_type num_d,
-                       Index_type num_m, Index_type num_g, Index_type num_z)
+__global__ void ltimes_factorized(PHI_VIEW phi, ELL_VIEW ell, PSI_VIEW psi,
+                           ID num_d, IM num_m, IG num_g, IZ num_z)
 {
-   Index_type m = blockIdx.x * m_block_size + threadIdx.x;
-   Index_type g = blockIdx.y * g_block_size + threadIdx.y;
-   Index_type z = blockIdx.z * z_block_size + threadIdx.z;
+   IM m(blockIdx.x * m_block_size + threadIdx.x);
+   IG g(blockIdx.y * g_block_size + threadIdx.y);
+   IZ z(blockIdx.z * z_block_size + threadIdx.z);
 
    if (m < num_m && g < num_g && z < num_z) {
-     for (Index_type d = 0; d < num_d; ++d ) {
+     for (ID d(0); d < num_d; ++d ) {
        LTIMES_BODY;
+     }
+   }
+}
+
+template < typename Lambda >
+__global__ void ltimes_lam_block_moments(IM num_m, IG num_g, IZ num_z,
+                           Lambda body)
+{
+   IM m_begin(threadIdx.x);
+   IM m_stride(blockDim.x);
+   IG g(blockIdx.y);
+   IZ z(blockIdx.x);
+
+   if (g < num_g && z < num_z) {
+     for (IM m(m_begin); m < num_m; m += m_stride) {
+       body(z, g, m);
      }
    }
 }
 
 template < size_t m_block_size, size_t g_block_size, size_t z_block_size, typename Lambda >
 __launch_bounds__(m_block_size*g_block_size*z_block_size)
-__global__ void ltimes_lam(Index_type num_m, Index_type num_g, Index_type num_z,
-                           Lambda body)
+__global__ void ltimes_lam_factorized(IM num_m, IG num_g, IZ num_z,
+                               Lambda body)
 {
-   Index_type m = blockIdx.x * m_block_size + threadIdx.x;
-   Index_type g = blockIdx.y * g_block_size + threadIdx.y;
-   Index_type z = blockIdx.z * z_block_size + threadIdx.z;
+   IM m(blockIdx.x * m_block_size + threadIdx.x);
+   IG g(blockIdx.y * g_block_size + threadIdx.y);
+   IZ z(blockIdx.z * z_block_size + threadIdx.z);
 
    if (m < num_m && g < num_g && z < num_z) {
      body(z, g, m);
@@ -73,9 +116,15 @@ __global__ void ltimes_lam(Index_type num_m, Index_type num_g, Index_type num_z,
 }
 
 
-template < size_t block_size >
+template < size_t tune_idx, size_t block_size >
 void LTIMES::runCudaVariantImpl(VariantID vid)
 {
+  if constexpr (tune_idx == 0 || tune_idx == 2) {
+    setBlockSize(m_num_m);
+  } else {
+    setBlockSize(block_size);
+  }
+
   const Index_type run_reps = getRunReps();
 
   auto res{getCudaResource()};
@@ -85,18 +134,34 @@ void LTIMES::runCudaVariantImpl(VariantID vid)
   if ( vid == Base_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-      LTIMES_THREADS_PER_BLOCK_CUDA;
-      LTIMES_NBLOCKS_CUDA;
+      RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
       constexpr size_t shmem = 0;
 
-      RPlaunchCudaKernel(
-        (ltimes<LTIMES_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
-        nblocks, nthreads_per_block,
-        shmem, res.get_stream(),
-        phidat, elldat, psidat,
-        num_d, num_m, num_g, num_z );
+      if constexpr (tune_idx == 0) {
+        LTIMES_M_THREADS_PER_BLOCK_CUDA;
+        LTIMES_M_NBLOCKS_CUDA;
+
+        RPlaunchCudaKernel(
+          (ltimes_block_moments),
+          nblocks, nthreads_per_block,
+          shmem, res.get_stream(),
+          phi, ell, psi,
+          num_d, num_m, num_g, num_z );
+      } else if constexpr (tune_idx == 1) {
+        LTIMES_ZGM_THREADS_PER_BLOCK_CUDA;
+        LTIMES_ZGM_NBLOCKS_CUDA;
+
+        RPlaunchCudaKernel(
+          (ltimes_factorized<LTIMES_ZGM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
+          nblocks, nthreads_per_block,
+          shmem, res.get_stream(),
+          phi, ell, psi,
+          num_d, num_m, num_g, num_z );
+      }
+      RP_CALI_SUBKERNEL_END("LTIMES_1");
 
     }
     stopTimer();
@@ -104,72 +169,302 @@ void LTIMES::runCudaVariantImpl(VariantID vid)
   } else if ( vid == Lambda_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-      auto ltimes_lambda = [=] __device__ (Index_type z, Index_type g, 
-                                           Index_type m) {
-        for (Index_type d = 0; d < num_d; ++d ) {
+      RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
+
+      auto ltimes_lambda = [=] __device__ (IZ z, IG g, IM m) {
+        for (ID d(0); d < num_d; ++d ) {
           LTIMES_BODY;
         }
       };
 
-      LTIMES_THREADS_PER_BLOCK_CUDA;
-      LTIMES_NBLOCKS_CUDA;
       constexpr size_t shmem = 0;
 
-      RPlaunchCudaKernel(
-        (ltimes_lam<LTIMES_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA,
-                    decltype(ltimes_lambda)>),
-        nblocks, nthreads_per_block,
-        shmem, res.get_stream(),
-        num_m, num_g, num_z,
-        ltimes_lambda );
+      if constexpr (tune_idx == 0) {
+        LTIMES_M_THREADS_PER_BLOCK_CUDA;
+        LTIMES_M_NBLOCKS_CUDA;
+
+        RPlaunchCudaKernel(
+          (ltimes_lam_block_moments<decltype(ltimes_lambda)>),
+          nblocks, nthreads_per_block,
+          shmem, res.get_stream(),
+          num_m, num_g, num_z,
+          ltimes_lambda );
+      } else if constexpr (tune_idx == 1) {
+        LTIMES_ZGM_THREADS_PER_BLOCK_CUDA;
+        LTIMES_ZGM_NBLOCKS_CUDA;
+
+        RPlaunchCudaKernel(
+          (ltimes_lam_factorized<LTIMES_ZGM_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA,
+                          decltype(ltimes_lambda)>),
+          nblocks, nthreads_per_block,
+          shmem, res.get_stream(),
+          num_m, num_g, num_z,
+          ltimes_lambda );
+      }
+      RP_CALI_SUBKERNEL_END("LTIMES_1");
 
     }
     stopTimer();
 
   } else if ( vid == RAJA_CUDA ) {
 
-    LTIMES_VIEWS_RANGES_RAJA;
+    if constexpr (tune_idx == 0) {
 
-    using EXEC_POL =
-      RAJA::KernelPolicy<
-        RAJA::statement::CudaKernelFixedAsync<m_block_sz*g_block_sz*z_block_sz,
-          RAJA::statement::For<1, RAJA::cuda_global_size_z_direct<z_block_sz>,     //z
-            RAJA::statement::For<2, RAJA::cuda_global_size_y_direct<g_block_sz>,   //g
-              RAJA::statement::For<3, RAJA::cuda_global_size_x_direct<m_block_sz>, //m
-                RAJA::statement::For<0, RAJA::seq_exec,           //d
-                  RAJA::statement::Lambda<0>
+      using EXEC_POL =
+        RAJA::KernelPolicy<
+          RAJA::statement::CudaKernelAsync<
+            RAJA::statement::For<1, RAJA::cuda_block_x_loop, // z
+              RAJA::statement::For<2, RAJA::cuda_block_y_loop, // g
+                RAJA::statement::For<3, RAJA::cuda_thread_x_loop, // m
+                  RAJA::statement::For<0, RAJA::seq_exec,           //d
+                    RAJA::statement::Lambda<0>
+                  >
                 >
               >
             >
           >
-        >
-      >;
+        >;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
         RAJA::kernel_resource<EXEC_POL>(
-          RAJA::make_tuple(IDRange(0, num_d),
-                           IZRange(0, num_z),
-                           IGRange(0, num_g),
-                           IMRange(0, num_m)),
+          RAJA::make_tuple(IDRange(0, *num_d),
+                           IZRange(0, *num_z),
+                           IGRange(0, *num_g),
+                           IMRange(0, *num_m)),
           res,
           [=] __device__ (ID d, IZ z, IG g, IM m) {
-            LTIMES_BODY_RAJA;
+            LTIMES_BODY;
           }
         );
+        RP_CALI_SUBKERNEL_END("LTIMES_1");
 
       }
       stopTimer();
+
+    } else if constexpr (tune_idx == 1) {
+
+      static_assert(zgm_m_block_sz*zgm_g_block_sz*zgm_z_block_sz == block_size,
+                    "Invalid block_size");
+      using EXEC_POL =
+        RAJA::KernelPolicy<
+          RAJA::statement::CudaKernelFixedAsync<zgm_m_block_sz*zgm_g_block_sz*zgm_z_block_sz,
+            RAJA::statement::For<1, RAJA::cuda_global_size_z_direct<zgm_z_block_sz>,     // z
+              RAJA::statement::For<2, RAJA::cuda_global_size_y_direct<zgm_g_block_sz>,   // g
+                RAJA::statement::For<3, RAJA::cuda_global_size_x_direct<zgm_m_block_sz>, // m
+                  RAJA::statement::For<0, RAJA::seq_exec,                                // d
+                    RAJA::statement::Lambda<0>
+                  >
+                >
+              >
+            >
+          >
+        >;
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
+
+        RAJA::kernel_resource<EXEC_POL>(
+          RAJA::make_tuple(IDRange(0, *num_d),
+                           IZRange(0, *num_z),
+                           IGRange(0, *num_g),
+                           IMRange(0, *num_m)),
+          res,
+          [=] __device__ (ID d, IZ z, IG g, IM m) {
+            LTIMES_BODY;
+          }
+        );
+        RP_CALI_SUBKERNEL_END("LTIMES_1");
+
+      }
+      stopTimer();
+
+    } else if constexpr (tune_idx == 2) {
+
+      constexpr bool async = true;
+
+      using launch_policy =
+          RAJA::LaunchPolicy<RAJA::cuda_launch_t<async>>;
+
+      using z_policy = RAJA::LoopPolicy<RAJA::cuda_block_x_loop>;
+
+      using g_policy = RAJA::LoopPolicy<RAJA::cuda_block_y_loop>;
+
+      using m_policy = RAJA::LoopPolicy<RAJA::cuda_thread_x_loop>;
+
+      using d_policy = RAJA::LoopPolicy<RAJA::seq_exec>;
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
+
+        RAJA::launch<launch_policy>( res,
+            RAJA::LaunchParams(RAJA::Teams(*num_z, *num_g, 1),
+                               RAJA::Threads(*num_m, 1, 1)),
+            [=] RAJA_HOST_DEVICE(RAJA::LaunchContext ctx) {
+
+              RAJA::loop<z_policy>(ctx, IZRange(0, *num_z),
+                [&](IZ z) {
+                  RAJA::loop<g_policy>(ctx, IGRange(0, *num_g),
+                    [&](IG g) {
+                      RAJA::loop<m_policy>(ctx, IMRange(0, *num_m),
+                        [&](IM m) {
+                          RAJA::loop<d_policy>(ctx, IDRange(0, *num_d),
+                            [&](ID d) {
+                              LTIMES_BODY
+                            }
+                          ); // RAJA::loop<d_policy>
+                        }
+                      ); // RAJA::loop<m_policy>
+                    }
+                  ); // RAJA::loop<g_policy>
+                }
+              ); // RAJA::loop<z_policy>
+
+            } // outer lambda (ctx)
+        );    // RAJA::launch
+        RP_CALI_SUBKERNEL_END("LTIMES_1");
+
+      } // loop over kernel reps
+      stopTimer();
+    } else if constexpr (tune_idx == 3) {
+
+      static_assert(zgm_m_block_sz*zgm_g_block_sz*zgm_z_block_sz == block_size,
+                    "Invalid block_size");
+      constexpr bool async = true;
+
+      using launch_policy =
+          RAJA::LaunchPolicy<RAJA::cuda_launch_t<async, zgm_m_block_sz*zgm_g_block_sz*zgm_z_block_sz>>;
+
+      using z_policy = RAJA::LoopPolicy<RAJA::cuda_global_size_z_direct<zgm_z_block_sz>>;
+
+      using g_policy = RAJA::LoopPolicy<RAJA::cuda_global_size_y_direct<zgm_g_block_sz>>;
+
+      using m_policy = RAJA::LoopPolicy<RAJA::cuda_global_size_x_direct<zgm_m_block_sz>>;
+
+      using d_policy = RAJA::LoopPolicy<RAJA::seq_exec>;
+
+      const size_t z_grid_sz = RAJA_DIVIDE_CEILING_INT(*num_z, zgm_z_block_sz);
+
+      const size_t g_grid_sz = RAJA_DIVIDE_CEILING_INT(*num_g, zgm_g_block_sz);
+
+      const size_t m_grid_sz = RAJA_DIVIDE_CEILING_INT(*num_m, zgm_m_block_sz);
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
+
+        RAJA::launch<launch_policy>( res,
+            RAJA::LaunchParams(RAJA::Teams(m_grid_sz, g_grid_sz, z_grid_sz),
+                               RAJA::Threads(zgm_m_block_sz, zgm_g_block_sz, zgm_z_block_sz)),
+            [=] RAJA_HOST_DEVICE(RAJA::LaunchContext ctx) {
+
+              RAJA::loop<z_policy>(ctx, IZRange(0, *num_z),
+                [&](IZ z) {
+                  RAJA::loop<g_policy>(ctx, IGRange(0, *num_g),
+                    [&](IG g) {
+                      RAJA::loop<m_policy>(ctx, IMRange(0, *num_m),
+                        [&](IM m) {
+                          RAJA::loop<d_policy>(ctx, IDRange(0, *num_d),
+                            [&](ID d) {
+                              LTIMES_BODY
+                            }
+                          ); // RAJA::loop<d_policy>
+                        }
+                      ); // RAJA::loop<m_policy>
+                    }
+                  ); // RAJA::loop<g_policy>
+                }
+              ); // RAJA::loop<z_policy>
+
+            } // outer lambda (ctx)
+        );    // RAJA::launch
+        RP_CALI_SUBKERNEL_END("LTIMES_1");
+
+      } // loop over kernel reps
+      stopTimer();
+    }
 
   } else {
      getCout() << "\n LTIMES : Unknown Cuda variant id = " << vid << std::endl;
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(LTIMES, Cuda)
+
+template < size_t tune_idx >
+void LTIMES::runCudaVariantM(VariantID vid)
+{
+  runCudaVariantImpl<tune_idx>(vid);
+}
+
+template < size_t tune_idx, size_t block_size >
+void LTIMES::runCudaVariantZGM(VariantID vid)
+{
+  runCudaVariantImpl<tune_idx, block_size>(vid);
+}
+
+
+void LTIMES::defineCudaVariantTunings()
+{
+
+  for (VariantID vid : {Base_CUDA, Lambda_CUDA, RAJA_CUDA}) {
+
+    const size_t m_block_size = static_cast<size_t>(m_num_m);
+
+    if (run_params.numValidGPUBlockSize() == 0u ||
+        run_params.validGPUBlockSize(m_block_size)) {
+
+      if (vid == RAJA_CUDA) {
+        addVariantTuning<&LTIMES::runCudaVariantM<0>>(
+            vid, "kernel_m_"+std::to_string(m_block_size));
+        addVariantTuning<&LTIMES::runCudaVariantM<2>>(
+            vid, "launch_m_"+std::to_string(m_block_size));
+      } else {
+        addVariantTuning<&LTIMES::runCudaVariantM<0>>(
+            vid, "block_m_"+std::to_string(m_block_size));
+      }
+
+    }
+
+  }
+
+  for (VariantID vid : {Base_CUDA, Lambda_CUDA, RAJA_CUDA}) {
+
+    seq_for(zgm_gpu_block_sizes_type{}, [&](auto block_size) {
+
+      if (run_params.numValidGPUBlockSize() == 0u ||
+          run_params.validGPUBlockSize(block_size)) {
+
+        if (vid == RAJA_CUDA) {
+          addVariantTuning<&LTIMES::runCudaVariantZGM<1, block_size>>(
+              vid, "kernel_zgm_"+std::to_string(block_size));
+          addVariantTuning<&LTIMES::runCudaVariantZGM<3, block_size>>(
+              vid, "launch_zgm_"+std::to_string(block_size));
+        } else {
+          addVariantTuning<&LTIMES::runCudaVariantZGM<1, block_size>>(
+              vid, "block_zgm_"+std::to_string(block_size));
+        }
+
+      }
+
+    });
+
+  }
+
+}
 
 } // end namespace apps
 } // end namespace rajaperf

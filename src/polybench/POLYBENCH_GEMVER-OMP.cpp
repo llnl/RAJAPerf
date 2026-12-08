@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -20,7 +21,7 @@ namespace polybench
 {
 
 
-void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid)
 {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
@@ -33,15 +34,19 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_1");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           for (Index_type j = 0; j < n; j++) {
             POLYBENCH_GEMVER_BODY1;
           }
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_1");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_2");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           POLYBENCH_GEMVER_BODY2;
@@ -50,12 +55,16 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
           }
           POLYBENCH_GEMVER_BODY4;
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_2");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_3");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           POLYBENCH_GEMVER_BODY5;
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_3");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_4");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           POLYBENCH_GEMVER_BODY6;
@@ -64,6 +73,7 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
           }
           POLYBENCH_GEMVER_BODY8;
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_4");
 
       }
       stopTimer();
@@ -95,15 +105,19 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
                                    };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_1");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           for (Index_type j = 0; j < n; j++) {
             poly_gemver_base_lam1(i, j);
           }
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_1");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_2");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           POLYBENCH_GEMVER_BODY2;
@@ -112,12 +126,16 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
           }
           poly_gemver_base_lam4(i, dot);
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_2");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_3");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           poly_gemver_base_lam5(i);
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_3");
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_4");
         #pragma omp parallel for
         for (Index_type i = 0; i < n; i++ ) {
           POLYBENCH_GEMVER_BODY6;
@@ -126,6 +144,7 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
           }
           poly_gemver_base_lam8(i, dot);
         }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_4");
 
       }
       stopTimer();
@@ -134,6 +153,8 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
     }
 
     case RAJA_OpenMP : {
+
+      auto res{getHostResource()};
 
       POLYBENCH_GEMVER_VIEWS_RAJA;
 
@@ -185,37 +206,51 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
       using EXEC_POL3 = RAJA::seq_exec;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        RAJA::kernel<EXEC_POL1>( RAJA::make_tuple(RAJA::RangeSegment{0, n},
-                                                  RAJA::RangeSegment{0, n}),
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_1");
+        RAJA::kernel_resource<EXEC_POL1>(
+          RAJA::make_tuple(RAJA::RangeSegment{0, n},
+                           RAJA::RangeSegment{0, n}),
+          res,
           poly_gemver_lam1
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_1");
 
-        RAJA::kernel_param<EXEC_POL24>(
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_2");
+        RAJA::kernel_param_resource<EXEC_POL24>(
           RAJA::make_tuple(RAJA::RangeSegment{0, n},
                            RAJA::RangeSegment{0, n}),
           RAJA::tuple<Real_type>{0.0},
+          res,
 
           poly_gemver_lam2,
           poly_gemver_lam3,
           poly_gemver_lam4
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_2");
 
-        RAJA::forall<EXEC_POL3> (RAJA::RangeSegment{0, n},
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_3");
+        RAJA::forall<EXEC_POL3>( res,
+          RAJA::RangeSegment{0, n},
           poly_gemver_lam5
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_3");
 
-        RAJA::kernel_param<EXEC_POL24>(
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_4");
+        RAJA::kernel_param_resource<EXEC_POL24>(
           RAJA::make_tuple(RAJA::RangeSegment{0, n},
                            RAJA::RangeSegment{0, n}),
           RAJA::tuple<Real_type>{0.0},
+          res,
 
           poly_gemver_lam6,
           poly_gemver_lam7,
           poly_gemver_lam8
 
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_4");
 
       }
       stopTimer();
@@ -233,6 +268,8 @@ void POLYBENCH_GEMVER::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_AR
   RAJA_UNUSED_VAR(vid);
 #endif
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_GEMVER, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
 
 } // end namespace basic
 } // end namespace rajaperf

@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -18,7 +19,7 @@ namespace polybench
 {
 
 
-void POLYBENCH_FDTD_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void POLYBENCH_FDTD_2D::runOpenMPVariant(VariantID vid)
 {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
@@ -31,35 +32,41 @@ void POLYBENCH_FDTD_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_A
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        for (t = 0; t < tsteps; ++t) {
-
-          #pragma omp parallel for
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_1");
+        #pragma omp parallel for
+        for (Index_type j = 0; j < ny; j++) {
+          POLYBENCH_FDTD_2D_BODY1;
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_1");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_2");
+        #pragma omp parallel for
+        for (Index_type i = 1; i < nx; i++) {
           for (Index_type j = 0; j < ny; j++) {
-            POLYBENCH_FDTD_2D_BODY1;
+            POLYBENCH_FDTD_2D_BODY2;
           }
-          #pragma omp parallel for
-          for (Index_type i = 1; i < nx; i++) {
-            for (Index_type j = 0; j < ny; j++) {
-              POLYBENCH_FDTD_2D_BODY2;
-            }
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_2");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_3");
+        #pragma omp parallel for
+        for (Index_type i = 0; i < nx; i++) {
+          for (Index_type j = 1; j < ny; j++) {
+            POLYBENCH_FDTD_2D_BODY3;
           }
-          #pragma omp parallel for
-          for (Index_type i = 0; i < nx; i++) {
-            for (Index_type j = 1; j < ny; j++) {
-              POLYBENCH_FDTD_2D_BODY3;
-            }
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_3");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_4");
+        #pragma omp parallel for
+        for (Index_type i = 0; i < nx - 1; i++) {
+          for (Index_type j = 0; j < ny - 1; j++) {
+            POLYBENCH_FDTD_2D_BODY4;
           }
-          #pragma omp parallel for
-          for (Index_type i = 0; i < nx - 1; i++) {
-            for (Index_type j = 0; j < ny - 1; j++) {
-              POLYBENCH_FDTD_2D_BODY4;
-            }
-          }
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_4");
 
-        }  // tstep loop
-
+        t = (t+1) % m_tsteps;
       }  // run_reps
       stopTimer();
 
@@ -87,35 +94,41 @@ void POLYBENCH_FDTD_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_A
                                    };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        for (t = 0; t < tsteps; ++t) {
-
-          #pragma omp parallel for
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_1");
+        #pragma omp parallel for
+        for (Index_type j = 0; j < ny; j++) {
+          poly_fdtd2d_base_lam1(j);
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_1");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_2");
+        #pragma omp parallel for
+        for (Index_type i = 1; i < nx; i++) {
           for (Index_type j = 0; j < ny; j++) {
-            poly_fdtd2d_base_lam1(j);
+            poly_fdtd2d_base_lam2(i, j);
           }
-          #pragma omp parallel for
-          for (Index_type i = 1; i < nx; i++) {
-            for (Index_type j = 0; j < ny; j++) {
-              poly_fdtd2d_base_lam2(i, j);
-            }
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_2");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_3");
+        #pragma omp parallel for
+        for (Index_type i = 0; i < nx; i++) {
+          for (Index_type j = 1; j < ny; j++) {
+            poly_fdtd2d_base_lam3(i, j);
           }
-          #pragma omp parallel for
-          for (Index_type i = 0; i < nx; i++) {
-            for (Index_type j = 1; j < ny; j++) {
-              poly_fdtd2d_base_lam3(i, j);
-            }
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_3");
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_4");
+        #pragma omp parallel for
+        for (Index_type i = 0; i < nx - 1; i++) {
+          for (Index_type j = 0; j < ny - 1; j++) {
+            poly_fdtd2d_base_lam4(i, j);
           }
-          #pragma omp parallel for
-          for (Index_type i = 0; i < nx - 1; i++) {
-            for (Index_type j = 0; j < ny - 1; j++) {
-              poly_fdtd2d_base_lam4(i, j);
-            }
-          }
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_4");
 
-        }  // tstep loop
-
+        t = (t+1) % m_tsteps;
       }  // run_reps
       stopTimer();
 
@@ -123,6 +136,8 @@ void POLYBENCH_FDTD_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_A
     }
 
     case RAJA_OpenMP : {
+
+      auto res{getHostResource()};
 
       POLYBENCH_FDTD_2D_VIEWS_RAJA;
 
@@ -156,34 +171,44 @@ void POLYBENCH_FDTD_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_A
         >;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        for (t = 0; t < tsteps; ++t) {
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_1");
+        RAJA::forall<EXEC_POL1>( res,
+          RAJA::RangeSegment(0, ny),
+          poly_fdtd2d_lam1
+        );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_1");
 
-          RAJA::forall<EXEC_POL1>( RAJA::RangeSegment(0, ny),
-            poly_fdtd2d_lam1
-          );
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_2");
+        RAJA::kernel_resource<EXEC_POL234>(
+          RAJA::make_tuple(RAJA::RangeSegment{1, nx},
+                           RAJA::RangeSegment{0, ny}),
+          res,
+          poly_fdtd2d_lam2
+        );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_2");
 
-          RAJA::kernel<EXEC_POL234>(
-            RAJA::make_tuple(RAJA::RangeSegment{1, nx},
-                             RAJA::RangeSegment{0, ny}),
-            poly_fdtd2d_lam2
-          );
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_3");
+        RAJA::kernel_resource<EXEC_POL234>(
+          RAJA::make_tuple(RAJA::RangeSegment{0, nx},
+                           RAJA::RangeSegment{1, ny}),
+          res,
+          poly_fdtd2d_lam3
+        );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_3");
 
-          RAJA::kernel<EXEC_POL234>(
-            RAJA::make_tuple(RAJA::RangeSegment{0, nx},
-                             RAJA::RangeSegment{1, ny}),
-            poly_fdtd2d_lam3
-          );
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_4");
+        RAJA::kernel_resource<EXEC_POL234>(
+          RAJA::make_tuple(RAJA::RangeSegment{0, nx-1},
+                           RAJA::RangeSegment{0, ny-1}),
+          res,
+          poly_fdtd2d_lam4
+        );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_4");
 
-          RAJA::kernel<EXEC_POL234>(
-            RAJA::make_tuple(RAJA::RangeSegment{0, nx-1},
-                             RAJA::RangeSegment{0, ny-1}),
-            poly_fdtd2d_lam4
-          );
-
-        }  // tstep loop
-
+        t = (t+1) % m_tsteps;
       } // run_reps
       stopTimer();
 
@@ -200,6 +225,8 @@ void POLYBENCH_FDTD_2D::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_A
   RAJA_UNUSED_VAR(vid);
 #endif
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_FDTD_2D, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
 
 } // end namespace polybench
 } // end namespace rajaperf

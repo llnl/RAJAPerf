@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -18,7 +19,7 @@ namespace comm
 {
 
 
-void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void HALO_PACKING::runSeqVariant(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
 
@@ -29,7 +30,8 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
 
         for (Index_type l = 0; l < num_neighbors; ++l) {
@@ -38,16 +40,16 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
           Index_type len = pack_index_list_lengths[l];
           for (Index_type v = 0; v < num_vars; ++v) {
             Real_ptr var = vars[v];
+            RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_pack_k");
             for (Index_type i = 0; i < len; i++) {
               HALO_PACK_BODY;
             }
+            RP_CALI_SUBKERNEL_END("HALO_PACKING_pack_k");
             buffer += len;
           }
 
           if (separate_buffers) {
-            copyData(DataSpace::Host, send_buffers[l],
-                     dataSpace, pack_buffers[l],
-                     len*num_vars);
+            memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
           }
         }
 
@@ -56,16 +58,16 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
           Int_ptr list = unpack_index_lists[l];
           Index_type len = unpack_index_list_lengths[l];
           if (separate_buffers) {
-            copyData(dataSpace, unpack_buffers[l],
-                     DataSpace::Host, recv_buffers[l],
-                     len*num_vars);
+            memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
           }
 
           for (Index_type v = 0; v < num_vars; ++v) {
             Real_ptr var = vars[v];
+            RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_unpack_k");
             for (Index_type i = 0; i < len; i++) {
               HALO_UNPACK_BODY;
             }
+            RP_CALI_SUBKERNEL_END("HALO_PACKING_unpack_k");
             buffer += len;
           }
         }
@@ -80,7 +82,8 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
     case Lambda_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Real_ptr buffer = pack_buffers[l];
@@ -91,16 +94,16 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
             auto halo_packing_pack_base_lam = [=](Index_type i) {
                   HALO_PACK_BODY;
                 };
+            RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_pack_k");
             for (Index_type i = 0; i < len; i++) {
               halo_packing_pack_base_lam(i);
             }
+            RP_CALI_SUBKERNEL_END("HALO_PACKING_pack_k");
             buffer += len;
           }
 
           if (separate_buffers) {
-            copyData(DataSpace::Host, send_buffers[l],
-                     dataSpace, pack_buffers[l],
-                     len*num_vars);
+            memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
           }
         }
 
@@ -109,9 +112,7 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
           Int_ptr list = unpack_index_lists[l];
           Index_type len = unpack_index_list_lengths[l];
           if (separate_buffers) {
-            copyData(dataSpace, unpack_buffers[l],
-                     DataSpace::Host, recv_buffers[l],
-                     len*num_vars);
+            memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
           }
 
           for (Index_type v = 0; v < num_vars; ++v) {
@@ -119,9 +120,11 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
             auto halo_packing_unpack_base_lam = [=](Index_type i) {
                   HALO_UNPACK_BODY;
                 };
+            RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_unpack_k");
             for (Index_type i = 0; i < len; i++) {
               halo_packing_unpack_base_lam(i);
             }
+            RP_CALI_SUBKERNEL_END("HALO_PACKING_unpack_k");
             buffer += len;
           }
         }
@@ -134,10 +137,13 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
 
     case RAJA_Seq : {
 
+      auto res{getHostResource()};
+
       using EXEC_POL = RAJA::seq_exec;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Real_ptr buffer = pack_buffers[l];
@@ -148,16 +154,16 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
             auto halo_packing_pack_base_lam = [=](Index_type i) {
                   HALO_PACK_BODY;
                 };
-            RAJA::forall<EXEC_POL>(
+            RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_pack_k");
+            RAJA::forall<EXEC_POL>( res,
                 RAJA::TypedRangeSegment<Index_type>(0, len),
                 halo_packing_pack_base_lam );
+            RP_CALI_SUBKERNEL_END("HALO_PACKING_pack_k");
             buffer += len;
           }
 
           if (separate_buffers) {
-            copyData(DataSpace::Host, send_buffers[l],
-                     dataSpace, pack_buffers[l],
-                     len*num_vars);
+            res.memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
           }
         }
 
@@ -166,9 +172,7 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
           Int_ptr list = unpack_index_lists[l];
           Index_type len = unpack_index_list_lengths[l];
           if (separate_buffers) {
-            copyData(dataSpace, unpack_buffers[l],
-                     DataSpace::Host, recv_buffers[l],
-                     len*num_vars);
+            res.memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
           }
 
           for (Index_type v = 0; v < num_vars; ++v) {
@@ -176,9 +180,11 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
             auto halo_packing_unpack_base_lam = [=](Index_type i) {
                   HALO_UNPACK_BODY;
                 };
-            RAJA::forall<EXEC_POL>(
+            RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_unpack_k");
+            RAJA::forall<EXEC_POL>( res,
                 RAJA::TypedRangeSegment<Index_type>(0, len),
                 halo_packing_unpack_base_lam );
+            RP_CALI_SUBKERNEL_END("HALO_PACKING_unpack_k");
             buffer += len;
           }
         }
@@ -197,6 +203,8 @@ void HALO_PACKING::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
   }
 
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(HALO_PACKING, Seq, Base_Seq, Lambda_Seq, RAJA_Seq)
 
 } // end namespace comm
 } // end namespace rajaperf

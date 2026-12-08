@@ -15,7 +15,7 @@
 namespace rajaperf {
 namespace basic {
 
-void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx)) {
+void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid) {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
   const Index_type run_reps = getRunReps();
@@ -31,8 +31,10 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
   case Base_OpenMP: {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("MAT_MAT_SHARED_1");
 #pragma omp parallel
       {
 #pragma omp for
@@ -74,6 +76,7 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
           }
         }
       }
+      RP_CALI_SUBKERNEL_END("MAT_MAT_SHARED_1");
     }
     stopTimer();
 
@@ -83,8 +86,10 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
   case Lambda_OpenMP: {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("MAT_MAT_SHARED_1");
       auto outer_y = [&](Index_type by) {
         auto outer_x = [&](Index_type bx) {
           MAT_MAT_SHARED_BODY_0(TL_SZ)
@@ -152,6 +157,7 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
       for (Index_type by = 0; by < Ny; ++by) {
         outer_y(by);
       }
+      RP_CALI_SUBKERNEL_END("MAT_MAT_SHARED_1");
     }
     stopTimer();
 
@@ -160,7 +166,8 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
 
   case RAJA_OpenMP: {
 
-    //Currently Teams requires two policies if compiled with a device
+    auto res{getHostResource()};
+
     using launch_policy = RAJA::LaunchPolicy<RAJA::omp_launch_t>;
 
     using outer_x = RAJA::LoopPolicy<RAJA::omp_for_exec>;
@@ -172,10 +179,13 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
     using inner_y = RAJA::LoopPolicy<RAJA::seq_exec>;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("MAT_MAT_SHARED_1");
       //Grid is empty as the host does not need a compute grid to be specified
-      RAJA::launch<launch_policy>(RAJA::LaunchParams(),
+      RAJA::launch<launch_policy>( res,
+        RAJA::LaunchParams(),
         [=] RAJA_HOST_DEVICE(RAJA::LaunchContext ctx) {
 
           RAJA::loop<outer_y>(ctx, RAJA::RangeSegment(0, Ny),
@@ -240,6 +250,7 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
 
         }  // outer lambda (ctx)
       );  // RAJA::launch
+      RP_CALI_SUBKERNEL_END("MAT_MAT_SHARED_1");
 
     }  // loop over kernel reps
     stopTimer();
@@ -257,6 +268,8 @@ void MAT_MAT_SHARED::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(
   RAJA_UNUSED_VAR(vid);
 #endif
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(MAT_MAT_SHARED, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
 
 } // end namespace basic
 } // end namespace rajaperf

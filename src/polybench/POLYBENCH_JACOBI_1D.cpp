@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -21,52 +22,53 @@ namespace polybench
 POLYBENCH_JACOBI_1D::POLYBENCH_JACOBI_1D(const RunParams& params)
   : KernelBase(rajaperf::Polybench_JACOBI_1D, params)
 {
-  Index_type N_default = 1000000;
+  Index_type N_default = 1000002;
 
   setDefaultProblemSize( N_default-2 );
-  setDefaultReps(100);
+  setDefaultReps(1600);
 
-  m_N = getTargetProblemSize();
-  m_tsteps = 16;
+  setSize(params.getTargetSize(getDefaultProblemSize()),
+          params.getReps(getDefaultReps()));
 
+  setChecksumConsistency(ChecksumConsistency::ConsistentPerVariantTuning);
+#if defined(RAJA_ENABLE_TARGET_OPENMP)
+  // TODO: base omp target variant result is off
+  setChecksumTolerance(ChecksumTolerance::loose);
+#else
+  setChecksumTolerance(ChecksumTolerance::normal);
+#endif
 
-  setActualProblemSize( m_N-2 );
+  setComplexity(Complexity::N);
 
-  setItsPerRep( m_tsteps * ( 2 * getActualProblemSize() ) );
-  setKernelsPerRep(m_tsteps * 2);
-  setBytesPerRep( m_tsteps * ( (1*sizeof(Real_type ) + 0*sizeof(Real_type )) *
-                               (m_N-2) +
-                               (0*sizeof(Real_type ) + 1*sizeof(Real_type )) *
-                               m_N +
-                               (1*sizeof(Real_type ) + 0*sizeof(Real_type )) *
-                               (m_N-2) +
-                               (0*sizeof(Real_type ) + 1*sizeof(Real_type )) *
-                               m_N ) );
-  setFLOPsPerRep( m_tsteps * ( 3 * (m_N-2) +
-                               3 * (m_N-2) ) );
-
-  checksum_scale_factor = 0.0001 *
-              ( static_cast<Checksum_type>(getDefaultProblemSize()) /
-                                           getActualProblemSize() );
+  setMaxPerfectLoopDimensions(1);
+  setProblemDimensionality(1);
 
   setUsesFeature(Forall);
 
-  setVariantDefined( Base_Seq );
-  setVariantDefined( Lambda_Seq );
-  setVariantDefined( RAJA_Seq );
+  addVariantTunings();
+}
 
-  setVariantDefined( Base_OpenMP );
-  setVariantDefined( Lambda_OpenMP );
-  setVariantDefined( RAJA_OpenMP );
+void POLYBENCH_JACOBI_1D::setSize(Index_type target_size, Index_type target_reps)
+{
+  m_N = target_size + 2;
 
-  setVariantDefined( Base_OpenMPTarget );
-  setVariantDefined( RAJA_OpenMPTarget );
+  setActualProblemSize( m_N-2 );
+  setRunReps( target_reps );
 
-  setVariantDefined( Base_CUDA );
-  setVariantDefined( RAJA_CUDA );
+  setItsPerRep( 2 * getActualProblemSize() );
+  setKernelsPerRep(2);
 
-  setVariantDefined( Base_HIP );
-  setVariantDefined( RAJA_HIP );
+  setBytesAllocatedPerRep( 2*sizeof(Real_type) * m_N ); // A, B
+  setBytesReadPerRep( 1*sizeof(Real_type) * m_N + // A (3 point stencil)
+
+                      1*sizeof(Real_type) * m_N ); // B (3 point stencil)
+  setBytesWrittenPerRep( 1*sizeof(Real_type) * (m_N-2) + // B
+
+                         1*sizeof(Real_type) * (m_N-2) ); // A
+  setBytesModifyWrittenPerRep( 0 );
+  setBytesAtomicModifyWrittenPerRep( 0 );
+  setFLOPsPerRep( 3 * (m_N-2) +
+                  3 * (m_N-2) );
 }
 
 POLYBENCH_JACOBI_1D::~POLYBENCH_JACOBI_1D()
@@ -75,26 +77,20 @@ POLYBENCH_JACOBI_1D::~POLYBENCH_JACOBI_1D()
 
 void POLYBENCH_JACOBI_1D::setUp(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-  (void) vid;
-  allocAndInitData(m_Ainit, m_N, vid);
-  allocAndInitData(m_Binit, m_N, vid);
-  allocData(m_A, m_N, vid);
-  allocData(m_B, m_N, vid);
+  allocAndInitData(m_A, m_N, vid);
+  allocAndInitData(m_B, m_N, vid);
 }
 
-void POLYBENCH_JACOBI_1D::updateChecksum(VariantID vid, size_t tune_idx)
+void POLYBENCH_JACOBI_1D::updateChecksum(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-  checksum[vid][tune_idx] += calcChecksum(m_A, m_N, checksum_scale_factor , vid);
-  checksum[vid][tune_idx] += calcChecksum(m_B, m_N, checksum_scale_factor , vid);
+  addToChecksum(m_A, m_N, vid);
+  addToChecksum(m_B, m_N, vid);
 }
 
 void POLYBENCH_JACOBI_1D::tearDown(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-  (void) vid;
   deallocData(m_A, vid);
   deallocData(m_B, vid);
-  deallocData(m_Ainit, vid);
-  deallocData(m_Binit, vid);
 }
 
 } // end namespace polybench

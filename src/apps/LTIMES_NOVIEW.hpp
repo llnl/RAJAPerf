@@ -1,21 +1,24 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
 
 ///
 /// LTIMES_NOVIEW kernel reference implementation:
-///
+/// actual order of phi is gmz
+/// actual order of ell is dm
+/// actual order of psi is gdz
 /// for (Index_type z = 0; z < num_z; ++z ) {
 ///   for (Index_type g = 0; g < num_g; ++g ) {
-///     for (Index_type m = 0; z < num_m; ++m ) {
+///     for (Index_type m = 0; m < num_m; ++m ) {
 ///       for (Index_type d = 0; d < num_d; ++d ) {
 ///
 ///         phi[m+ (g * num_m) + (z * num_m * num_g)] +=
-///           ell[d+ (m * num_d)] * psi[d+ (g * num_d) + (z * num_d * num_g];
+///           ell[m+ (d * num_m)] * psi[d+ (g * num_d) + (z * num_d * num_g];
 ///
 ///       }
 ///     }
@@ -38,7 +41,7 @@
 
 #define LTIMES_NOVIEW_BODY \
   phidat[m+ (g * num_m) + (z * num_m * num_g)] += \
-    elldat[d+ (m * num_d)] * psidat[d+ (g * num_d) + (z * num_d * num_g)];
+    elldat[m+ (d * num_m)] * psidat[d+ (g * num_d) + (z * num_d * num_g)];
 
 #include "common/KernelBase.hpp"
 
@@ -57,36 +60,55 @@ public:
 
   ~LTIMES_NOVIEW();
 
+  void setSize(Index_type target_size, Index_type target_reps);
   void setUp(VariantID vid, size_t tune_idx);
   void updateChecksum(VariantID vid, size_t tune_idx);
   void tearDown(VariantID vid, size_t tune_idx);
 
-  void runSeqVariant(VariantID vid, size_t tune_idx);
-  void runOpenMPVariant(VariantID vid, size_t tune_idx);
-  void runCudaVariant(VariantID vid, size_t tune_idx);
-  void runHipVariant(VariantID vid, size_t tune_idx);
-  void runOpenMPTargetVariant(VariantID vid, size_t tune_idx);
+  void defineSeqVariantTunings();
+  void defineOpenMPVariantTunings();
+  void defineCudaVariantTunings();
+  void defineHipVariantTunings();
+  void defineOpenMPTargetVariantTunings();
+  void defineSyclVariantTunings();
 
-  void setCudaTuningDefinitions(VariantID vid);
-  void setHipTuningDefinitions(VariantID vid);
-  template < size_t block_size >
+  template < size_t tune_idx >
+  void runSeqVariant(VariantID vid);
+  template < size_t tune_idx >
+  void runOpenMPVariant(VariantID vid);
+  void runOpenMPTargetVariant(VariantID vid);
+
+  template < size_t tune_idx >
+  void runCudaVariantM(VariantID vid);
+  template < size_t tune_idx, size_t block_size >
+  void runCudaVariantZGM(VariantID vid);
+
+  template < size_t tune_idx >
+  void runHipVariantM(VariantID vid);
+  template < size_t tune_idx, size_t block_size >
+  void runHipVariantZGM(VariantID vid);
+
+  template < size_t tune_idx >
+  void runSyclVariantM(VariantID vid);
+  template < size_t tune_idx, size_t work_group_size >
+  void runSyclVariantZGM(VariantID vid);
+
+  template < size_t tune_idx, size_t block_size = 0 >
   void runCudaVariantImpl(VariantID vid);
-  template < size_t block_size >
+  template < size_t tune_idx, size_t block_size = 0 >
   void runHipVariantImpl(VariantID vid);
+  template < size_t tune_idx, size_t work_group_size = 0 >
+  void runSyclVariantImpl(VariantID vid);
 
 private:
-  static const size_t default_gpu_block_size = 256;
-  using gpu_block_sizes_type = gpu_block_size::make_list_type<default_gpu_block_size,
-                                                         gpu_block_size::MultipleOf<32>>;
+  static const size_t zgm_default_gpu_block_size = 256;
+  using zgm_gpu_block_sizes_type =
+      integer::make_gpu_block_size_list_type<zgm_default_gpu_block_size,
+                                             integer::MultipleOf<32>>;
 
   Real_ptr m_phidat;
   Real_ptr m_elldat;
   Real_ptr m_psidat;
-
-  Index_type m_num_d_default;
-  Index_type m_num_z_default;
-  Index_type m_num_g_default;
-  Index_type m_num_m_default;
 
   Index_type m_num_d;
   Index_type m_num_z;

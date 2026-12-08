@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -75,6 +76,8 @@ __global__ void poly_gemm_lam(Index_type ni, Index_type nj,
 template < size_t block_size >
 void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
 
   auto res{getHipResource()};
@@ -84,8 +87,10 @@ void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
   if ( vid == Base_HIP ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMM_1");
       POLY_GEMM_THREADS_PER_BLOCK_HIP;
       POLY_GEMM_NBLOCKS_HIP;
       constexpr size_t shmem = 0;
@@ -97,6 +102,7 @@ void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
           C, A, B,
           alpha, beta,
           ni, nj, nk );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMM_1");
 
     }
     stopTimer();
@@ -104,8 +110,10 @@ void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
   } else if ( vid == Lambda_HIP ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMM_1");
       POLY_GEMM_THREADS_PER_BLOCK_HIP;
       POLY_GEMM_NBLOCKS_HIP;
       constexpr size_t shmem = 0;
@@ -125,6 +133,7 @@ void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
        nblocks, nthreads_per_block,
        shmem, res.get_stream(),
        ni, nj, poly_gemm_lambda );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMM_1");
 
     }
     stopTimer();
@@ -150,8 +159,10 @@ void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
       >;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMM_1");
         RAJA::kernel_param_resource<EXEC_POL>(
 
           RAJA::make_tuple( RAJA::RangeSegment{0, ni},
@@ -175,6 +186,7 @@ void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
             POLYBENCH_GEMM_BODY4_RAJA;
           }
         );
+        RP_CALI_SUBKERNEL_END("POLYBENCH_GEMM_1");
 
       }
       stopTimer();
@@ -184,7 +196,7 @@ void POLYBENCH_GEMM::runHipVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_GEMM, Hip)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_GEMM, Hip, Base_HIP, Lambda_HIP, RAJA_HIP)
 
 } // end namespace polybench
 } // end namespace rajaperf

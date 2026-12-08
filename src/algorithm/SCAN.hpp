@@ -10,9 +10,10 @@
 /// SCAN kernel reference implementation:
 ///
 /// // exclusive scan
-/// y[ibegin] = 0;
-/// for (Index_type i = ibegin+1; i < iend; ++i) {
-///   y[i] = y[i-1] + x[i-1];
+/// Real_type scan_var = 0;
+/// for (Index_type i = ibegin; i < iend; ++i) {
+///   y[i] = scan_var;
+///   scan_var += x[i];
 /// }
 ///
 
@@ -52,18 +53,33 @@ public:
 
   ~SCAN();
 
+  void setSize(Index_type target_size, Index_type target_reps);
   void setUp(VariantID vid, size_t tune_idx);
   void updateChecksum(VariantID vid, size_t tune_idx);
   void tearDown(VariantID vid, size_t tune_idx);
 
-  void runSeqVariant(VariantID vid, size_t tune_idx);
-  void runOpenMPVariant(VariantID vid, size_t tune_idx);
-  void runCudaVariant(VariantID vid, size_t tune_idx);
-  void runHipVariant(VariantID vid, size_t tune_idx);
-  void runOpenMPTargetVariant(VariantID vid, size_t tune_idx);
+  void defineSeqVariantTunings();
+  void defineOpenMPVariantTunings();
+  void defineCudaVariantTunings();
+  void defineHipVariantTunings();
+  void defineOpenMPTargetVariantTunings();
+
+  void runSeqVariant(VariantID vid);
+  void runOpenMPVariant(VariantID vid);
+
+  void runCudaVariantLibrary(VariantID vid);
+  void runHipVariantLibrary(VariantID vid);
+
+  template < size_t block_size, size_t items_per_thread >
+  void runCudaVariantCustom(VariantID vid);
+  template < size_t block_size, size_t items_per_thread >
+  void runHipVariantCustom(VariantID vid);
+
+  void runOpenMPTargetVariant(VariantID vid);
 
 private:
-  static const size_t default_gpu_block_size = 0;
+  static const size_t default_gpu_block_size = 256;
+  using gpu_block_sizes_type = integer::make_gpu_block_size_list_type<default_gpu_block_size>;
 
   Real_ptr m_x;
   Real_ptr m_y;

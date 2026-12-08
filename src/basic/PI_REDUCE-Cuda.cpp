@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -37,7 +38,7 @@ __global__ void pi_reduce(Real_type dx,
 
   ppi[ threadIdx.x ] = pi_init;
   for ( ; i < iend ; i += gridDim.x * block_size ) {
-    double x = (double(i) + 0.5) * dx;
+    Real_type x = (Real_type(i) + 0.5) * dx;
     ppi[ threadIdx.x ] += dx / (1.0 + x * x);
   }
   __syncthreads();
@@ -50,7 +51,7 @@ __global__ void pi_reduce(Real_type dx,
   }
 
   if ( threadIdx.x == 0 ) {
-    RAJA::atomicAdd<RAJA::cuda_atomic>( pi, ppi[ 0 ] );
+    RAJAPERF_ATOMIC_ADD_CUDA( *pi, ppi[ 0 ] );
   }
 }
 
@@ -58,6 +59,8 @@ __global__ void pi_reduce(Real_type dx,
 template < size_t block_size, typename MappingHelper >
 void PI_REDUCE::runCudaVariantBase(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
   const Index_type iend = getActualProblemSize();
 
@@ -67,16 +70,18 @@ void PI_REDUCE::runCudaVariantBase(VariantID vid)
 
   if ( vid == Base_CUDA ) {
 
-    RAJAPERF_CUDA_REDUCER_SETUP(Real_ptr, pi, hpi, 1);
+    RAJAPERF_CUDA_REDUCER_SETUP(Real_ptr, pi, hpi, 1, 1);
 
     constexpr size_t shmem = sizeof(Real_type)*block_size;
     const size_t max_grid_size = RAJAPERF_CUDA_GET_MAX_BLOCKS(
         MappingHelper, (pi_reduce<block_size>), block_size, shmem);
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-      RAJAPERF_CUDA_REDUCER_INITIALIZE(&m_pi_init, pi, hpi, 1);
+      RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
+      RAJAPERF_CUDA_REDUCER_INITIALIZE(&m_pi_init, pi, hpi, 1, 1);
 
       const size_t normal_grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
       const size_t grid_size = std::min(normal_grid_size, max_grid_size);
@@ -88,9 +93,9 @@ void PI_REDUCE::runCudaVariantBase(VariantID vid)
                           pi, m_pi_init,
                           iend );
 
-      Real_type rpi;
-      RAJAPERF_CUDA_REDUCER_COPY_BACK(&rpi, pi, hpi, 1);
-      m_pi = rpi * static_cast<Real_type>(4);
+      RAJAPERF_CUDA_REDUCER_COPY_BACK(pi, hpi, 1, 1);
+      m_pi = hpi[0] * static_cast<Real_type>(4);
+      RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
     }
     stopTimer();
@@ -105,6 +110,8 @@ void PI_REDUCE::runCudaVariantBase(VariantID vid)
 template < size_t block_size, typename AlgorithmHelper, typename MappingHelper >
 void PI_REDUCE::runCudaVariantRAJA(VariantID vid)
 {
+  setBlockSize(block_size);
+
   using reduction_policy = std::conditional_t<AlgorithmHelper::atomic,
       RAJA::cuda_reduce_atomic,
       RAJA::cuda_reduce>;
@@ -124,8 +131,10 @@ void PI_REDUCE::runCudaVariantRAJA(VariantID vid)
   if ( vid == RAJA_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
       RAJA::ReduceSum<reduction_policy, Real_type> pi(m_pi_init);
 
       RAJA::forall<exec_policy>( res,
@@ -134,6 +143,7 @@ void PI_REDUCE::runCudaVariantRAJA(VariantID vid)
        });
 
       m_pi = static_cast<Real_type>(4) * static_cast<Real_type>(pi.get());
+      RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
     }
     stopTimer();
@@ -143,67 +153,58 @@ void PI_REDUCE::runCudaVariantRAJA(VariantID vid)
   }
 }
 
-void PI_REDUCE::runCudaVariant(VariantID vid, size_t tune_idx)
+
+template < size_t block_size, typename MappingHelper >
+void PI_REDUCE::runCudaVariantRAJANewReduce(VariantID vid)
 {
-  size_t t = 0;
+  setBlockSize(block_size);
 
-  if ( vid == Base_CUDA || vid == RAJA_CUDA ) {
+  using exec_policy = std::conditional_t<MappingHelper::direct,
+      RAJA::cuda_exec<block_size, true /*async*/>,
+      RAJA::cuda_exec_occ_calc<block_size, true /*async*/>>;
 
-    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
+  const Index_type run_reps = getRunReps();
+  const Index_type ibegin = 0;
+  const Index_type iend = getActualProblemSize();
 
-      if (run_params.numValidGPUBlockSize() == 0u ||
-          run_params.validGPUBlockSize(block_size)) {
+  auto res{getCudaResource()};
 
-        seq_for(gpu_mapping::reducer_helpers{}, [&](auto mapping_helper) {
+  PI_REDUCE_DATA_SETUP;
 
-          if ( vid == Base_CUDA ) {
+  if ( vid == RAJA_CUDA ) {
 
-            if (tune_idx == t) {
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-              setBlockSize(block_size);
-              runCudaVariantBase<decltype(block_size){},
-                                 decltype(mapping_helper)>(vid);
+      RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
+      Real_type tpi = m_pi_init;
 
-            }
+      RAJA::forall< exec_policy >( res,
+        RAJA::RangeSegment(ibegin, iend),
+        RAJA::expt::Reduce<RAJA::operators::plus>(&tpi),
+        [=] __device__ (Index_type i,
+          RAJA::expt::ValOp<Real_type, RAJA::operators::plus>& pi) {
+          PI_REDUCE_BODY;
+        }
+      );
 
-            t += 1;
+      m_pi = static_cast<Real_type>(tpi) * 4.0;
+      RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
-          } else if ( vid == RAJA_CUDA ) {
-
-            seq_for(gpu_algorithm::reducer_helpers{}, [&](auto algorithm_helper) {
-
-              if (tune_idx == t) {
-
-                setBlockSize(block_size);
-                runCudaVariantRAJA<decltype(block_size){},
-                                   decltype(algorithm_helper),
-                                   decltype(mapping_helper)>(vid);
-
-              }
-
-              t += 1;
-
-            });
-
-          }
-
-        });
-
-      }
-
-    });
+    }
+    stopTimer();
 
   } else {
-
-    getCout() << "\n  PI_REDUCE : Unknown Cuda variant id = " << vid << std::endl;
-
+     getCout() << "\n  PI_REDUCE : Unknown Cuda variant id = " << vid << std::endl;
   }
-
 }
 
-void PI_REDUCE::setCudaTuningDefinitions(VariantID vid)
+
+void PI_REDUCE::defineCudaVariantTunings()
 {
-  if ( vid == Base_CUDA || vid == RAJA_CUDA ) {
+
+  for (VariantID vid : {Base_CUDA, RAJA_CUDA}) {
 
     seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
 
@@ -216,19 +217,37 @@ void PI_REDUCE::setCudaTuningDefinitions(VariantID vid)
 
             auto algorithm_helper = gpu_algorithm::block_atomic_helper{};
 
-            addVariantTuningName(vid, decltype(algorithm_helper)::get_name()+"_"+
-                                      decltype(mapping_helper)::get_name()+"_"+
-                                      std::to_string(block_size));
+            addVariantTuning<&PI_REDUCE::runCudaVariantBase<
+                                 decltype(block_size){},
+                                 decltype(mapping_helper)>>(
+                vid, decltype(algorithm_helper)::get_name()+"_"+
+                     decltype(mapping_helper)::get_name()+"_"+
+                     std::to_string(block_size));
+            RAJA_UNUSED_VAR(algorithm_helper); // to quiet compiler warning
 
           } else if ( vid == RAJA_CUDA ) {
 
             seq_for(gpu_algorithm::reducer_helpers{}, [&](auto algorithm_helper) {
 
-              addVariantTuningName(vid, decltype(algorithm_helper)::get_name()+"_"+
-                                        decltype(mapping_helper)::get_name()+"_"+
-                                        std::to_string(block_size));
+              addVariantTuning<&PI_REDUCE::runCudaVariantRAJA<
+                                   decltype(block_size){},
+                                   decltype(algorithm_helper),
+                                   decltype(mapping_helper)>>(
+                  vid, decltype(algorithm_helper)::get_name()+"_"+
+                       decltype(mapping_helper)::get_name()+"_"+
+                       std::to_string(block_size));
 
             });
+              
+            auto algorithm_helper = gpu_algorithm::block_device_helper{};
+              
+            addVariantTuning<&PI_REDUCE::runCudaVariantRAJANewReduce<
+                                 decltype(block_size){},
+                                 decltype(mapping_helper)>>(
+                vid, decltype(algorithm_helper)::get_name()+"_"+
+                     decltype(mapping_helper)::get_name()+"_"+
+                     "new_"+std::to_string(block_size));
+            RAJA_UNUSED_VAR(algorithm_helper); // to quiet compiler warning
 
           }
 

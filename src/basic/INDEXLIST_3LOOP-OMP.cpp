@@ -17,14 +17,8 @@ namespace rajaperf
 namespace basic
 {
 
-#define INDEXLIST_3LOOP_DATA_SETUP_OMP \
-  Index_type* counts = new Index_type[iend+1];
 
-#define INDEXLIST_3LOOP_DATA_TEARDOWN_OMP \
-  delete[] counts; counts = nullptr;
-
-
-void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid)
 {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
@@ -38,7 +32,7 @@ void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
 
     case Base_OpenMP : {
 
-      INDEXLIST_3LOOP_DATA_SETUP_OMP;
+      INDEXLIST_3LOOP_COUNTS_SETUP(DataSpace::Host);
 
 #if _OPENMP >= 201811 && defined(RAJA_PERFSUITE_ENABLE_OPENMP5_SCAN)
 #else
@@ -48,12 +42,15 @@ void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
 #endif
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_1");
         #pragma omp parallel for
         for (Index_type i = ibegin; i < iend; ++i ) {
           counts[i] = (INDEXLIST_3LOOP_CONDITIONAL) ? 1 : 0;
         }
+        RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_1");
 
 #if _OPENMP >= 201811 && defined(RAJA_PERFSUITE_ENABLE_OPENMP5_SCAN)
         Index_type count = 0;
@@ -97,24 +94,26 @@ void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
         }
 #endif
 
+        RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_2");
         #pragma omp parallel for
         for (Index_type i = ibegin; i < iend; ++i ) {
           INDEXLIST_3LOOP_MAKE_LIST;
         }
+        RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_2");
 
         m_len = counts[iend];
 
       }
       stopTimer();
 
-      INDEXLIST_3LOOP_DATA_TEARDOWN_OMP;
+      INDEXLIST_3LOOP_COUNTS_TEARDOWN(DataSpace::Host);
 
       break;
     }
 
     case Lambda_OpenMP : {
 
-      INDEXLIST_3LOOP_DATA_SETUP_OMP;
+      INDEXLIST_3LOOP_COUNTS_SETUP(DataSpace::Host);
 
       auto indexlist_conditional_lam = [=](Index_type i) {
                                   counts[i] = (INDEXLIST_3LOOP_CONDITIONAL) ? 1 : 0;
@@ -132,12 +131,15 @@ void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
 #endif
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_1");
         #pragma omp parallel for
         for (Index_type i = ibegin; i < iend; ++i ) {
           indexlist_conditional_lam(i);
         }
+        RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_1");
 
 #if _OPENMP >= 201811 && defined(RAJA_PERFSUITE_ENABLE_OPENMP5_SCAN)
         Index_type count = 0;
@@ -181,51 +183,59 @@ void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
         }
 #endif
 
+        RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_2");
         #pragma omp parallel for
         for (Index_type i = ibegin; i < iend; ++i ) {
           indexlist_make_list_lam(i);
         }
+        RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_2");
 
         m_len = counts[iend];
 
       }
       stopTimer();
 
-      INDEXLIST_3LOOP_DATA_TEARDOWN_OMP;
+      INDEXLIST_3LOOP_COUNTS_TEARDOWN(DataSpace::Host);
 
       break;
     }
 
     case RAJA_OpenMP : {
 
-      INDEXLIST_3LOOP_DATA_SETUP_OMP;
+      auto res{getHostResource()};
+
+      INDEXLIST_3LOOP_COUNTS_SETUP(DataSpace::Host);
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        RAJA::forall<RAJA::omp_parallel_for_exec>(
+        RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_1");
+        RAJA::forall<RAJA::omp_parallel_for_exec>( res,
           RAJA::RangeSegment(ibegin, iend),
           [=](Index_type i) {
           counts[i] = (INDEXLIST_3LOOP_CONDITIONAL) ? 1 : 0;
         });
-
+        RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_1");
         RAJA::exclusive_scan_inplace<RAJA::omp_parallel_for_exec>(
             RAJA::make_span(counts+ibegin, iend+1-ibegin));
 
-        RAJA::forall<RAJA::omp_parallel_for_exec>(
+        RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_2");
+        RAJA::forall<RAJA::omp_parallel_for_exec>( res,
           RAJA::RangeSegment(ibegin, iend),
           [=](Index_type i) {
           if (counts[i] != counts[i+1]) {
             list[counts[i]] = i;
           }
         });
+        RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_2");
 
         m_len = counts[iend];
 
       }
       stopTimer();
 
-      INDEXLIST_3LOOP_DATA_TEARDOWN_OMP;
+      INDEXLIST_3LOOP_COUNTS_TEARDOWN(DataSpace::Host);
 
       break;
     }
@@ -240,6 +250,8 @@ void INDEXLIST_3LOOP::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
   RAJA_UNUSED_VAR(vid);
 #endif
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(INDEXLIST_3LOOP, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
 
 } // end namespace basic
 } // end namespace rajaperf

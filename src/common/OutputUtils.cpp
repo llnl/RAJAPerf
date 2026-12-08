@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -19,8 +20,12 @@
 #include<fstream>
 #include<sstream>
 
+#if defined(_WIN32)
+#include "WindowsTypes.hpp"
+#else
 #include<sys/types.h>
 #include<sys/stat.h>
+#endif
 
 
 namespace rajaperf
@@ -102,7 +107,11 @@ std::string recursiveMkdir(const std::string& in_path)
    * path before sliding along path_buf.
    */
   if ( !outpath.empty() && pos < 0) {
+#if defined(_WIN32)
+    if (_mkdir(path_buf) != 0) {
+#else
     if (mkdir(path_buf, mode) != 0) {
+#endif
       getCout() << "   Cannot create directory  = "
                 << path_buf << std::endl;
       outpath = std::string();
@@ -127,7 +136,11 @@ std::string recursiveMkdir(const std::string& in_path)
 
       /* make directory if not at end of path */
       if (pos < length) {
+#if defined(_WIN32)
+        if (_mkdir(path_buf) != 0) {
+#else
         if (mkdir(path_buf, mode) != 0) {
+#endif
           getCout() << "   Cannot create directory  = "
                     << path_buf << std::endl;
           outpath = std::string();

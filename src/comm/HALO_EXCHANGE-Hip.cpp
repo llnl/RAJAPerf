@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -49,6 +50,8 @@ __global__ void halo_exchange_unpack(Real_ptr buffer, Int_ptr list, Real_ptr var
 template < size_t block_size >
 void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
 
   auto res{getHipResource()};
@@ -58,7 +61,8 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
   if ( vid == Base_HIP ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Index_type len = unpack_index_list_lengths[l];
@@ -75,20 +79,22 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
           dim3 nthreads_per_block(block_size);
           dim3 nblocks((len + block_size-1) / block_size);
           constexpr size_t shmem = 0;
+          RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_pack_k");
           RPlaunchHipKernel( (halo_exchange_pack<block_size>),
                              nblocks, nthreads_per_block,
                              shmem, res.get_stream(),
                              buffer, list, var, len);
+          RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_pack_k");
           buffer += len;
         }
 
         if (separate_buffers) {
-          copyData(DataSpace::Host, send_buffers[l],
-                   dataSpace, pack_buffers[l],
-                   len*num_vars);
+          CAMP_HIP_API_INVOKE_AND_CHECK( hipMemcpyAsync,
+              send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type),
+              hipMemcpyDefault, res.get_stream() );
         }
 
-        hipErrchk( hipStreamSynchronize( res.get_stream() ) );
+        CAMP_HIP_API_INVOKE_AND_CHECK( hipStreamSynchronize, res.get_stream() );
         MPI_Isend(send_buffers[l], len*num_vars, Real_MPI_type,
             mpi_ranks[l], send_tags[l], MPI_COMM_WORLD, &pack_mpi_requests[l]);
       }
@@ -101,9 +107,9 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
         Int_ptr list = unpack_index_lists[l];
         Index_type len = unpack_index_list_lengths[l];
         if (separate_buffers) {
-          copyData(dataSpace, unpack_buffers[l],
-                   DataSpace::Host, recv_buffers[l],
-                   len*num_vars);
+          CAMP_HIP_API_INVOKE_AND_CHECK( hipMemcpyAsync,
+              unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type),
+              hipMemcpyDefault, res.get_stream() );
         }
 
         for (Index_type v = 0; v < num_vars; ++v) {
@@ -111,14 +117,16 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
           dim3 nthreads_per_block(block_size);
           dim3 nblocks((len + block_size-1) / block_size);
           constexpr size_t shmem = 0;
+          RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_unpack_k");
           RPlaunchHipKernel( (halo_exchange_unpack<block_size>),
                              nblocks, nthreads_per_block,
                              shmem, res.get_stream(),
                              buffer, list, var, len);
+          RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_unpack_k");
           buffer += len;
         }
       }
-      hipErrchk( hipStreamSynchronize( res.get_stream() ) );
+      CAMP_HIP_API_INVOKE_AND_CHECK( hipStreamSynchronize, res.get_stream() );
 
       MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
 
@@ -130,7 +138,8 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
     using EXEC_POL = RAJA::hip_exec<block_size, true /*async*/>;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Index_type len = unpack_index_list_lengths[l];
@@ -147,16 +156,16 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
           auto halo_exchange_pack_base_lam = [=] __device__ (Index_type i) {
                 HALO_PACK_BODY;
               };
+          RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_pack_k");
           RAJA::forall<EXEC_POL>( res,
               RAJA::TypedRangeSegment<Index_type>(0, len),
               halo_exchange_pack_base_lam );
+          RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_pack_k");
           buffer += len;
         }
 
         if (separate_buffers) {
-          copyData(DataSpace::Host, send_buffers[l],
-                   dataSpace, pack_buffers[l],
-                   len*num_vars);
+          res.memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
         }
 
         res.wait();
@@ -172,9 +181,7 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
         Int_ptr list = unpack_index_lists[l];
         Index_type len = unpack_index_list_lengths[l];
         if (separate_buffers) {
-          copyData(dataSpace, unpack_buffers[l],
-                   DataSpace::Host, recv_buffers[l],
-                   len*num_vars);
+          res.memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
         }
 
         for (Index_type v = 0; v < num_vars; ++v) {
@@ -182,9 +189,11 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
           auto halo_exchange_unpack_base_lam = [=] __device__ (Index_type i) {
                 HALO_UNPACK_BODY;
               };
+          RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_unpack_k");
           RAJA::forall<EXEC_POL>( res,
               RAJA::TypedRangeSegment<Index_type>(0, len),
               halo_exchange_unpack_base_lam );
+          RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_unpack_k");
           buffer += len;
         }
       }
@@ -200,7 +209,7 @@ void HALO_EXCHANGE::runHipVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(HALO_EXCHANGE, Hip)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(HALO_EXCHANGE, Hip, Base_HIP, RAJA_HIP)
 
 } // end namespace comm
 } // end namespace rajaperf

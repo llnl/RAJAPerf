@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -10,6 +11,8 @@
 
 #include "RAJA/RAJA.hpp"
 
+#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
+
 #include <iostream>
 
 namespace rajaperf
@@ -17,11 +20,9 @@ namespace rajaperf
 namespace basic
 {
 
-
-void PI_REDUCE::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+template < size_t tune_idx >
+void PI_REDUCE::runOpenMPVariant(VariantID vid)
 {
-#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
-
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
   const Index_type iend = getActualProblemSize();
@@ -33,8 +34,10 @@ void PI_REDUCE::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
         Real_type pi = m_pi_init;
 
         #pragma omp parallel for reduction(+:pi)
@@ -43,6 +46,7 @@ void PI_REDUCE::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
         }
 
         m_pi = 4.0 * pi;
+        RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
       }
       stopTimer();
@@ -52,22 +56,24 @@ void PI_REDUCE::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
 
     case Lambda_OpenMP : {
 
-      auto pireduce_base_lam = [=](Index_type i) -> Real_type {
-                                 double x = (double(i) + 0.5) * dx;
-                                 return dx / (1.0 + x * x);
-                               };
+      auto pireduce_base_lam = [=](Index_type i, Real_type& pi) {
+            PI_REDUCE_BODY;
+          };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
         Real_type pi = m_pi_init;
 
         #pragma omp parallel for reduction(+:pi)
         for (Index_type i = ibegin; i < iend; ++i ) {
-          pi += pireduce_base_lam(i);
+          pireduce_base_lam(i, pi);
         }
 
         m_pi = 4.0 * pi;
+        RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
       }
       stopTimer();
@@ -77,21 +83,56 @@ void PI_REDUCE::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
 
     case RAJA_OpenMP : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      auto res{getHostResource()};
 
-        RAJA::ReduceSum<RAJA::omp_reduce, Real_type> pi(m_pi_init);
+      if constexpr (tune_idx == 0) {
 
-        RAJA::forall<RAJA::omp_parallel_for_exec>(
-          RAJA::RangeSegment(ibegin, iend),
-          [=](Index_type i) {
-            PI_REDUCE_BODY;
-        });
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        m_pi = 4.0 * pi.get();
+          RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
+          RAJA::ReduceSum<RAJA::omp_reduce, Real_type> pi(m_pi_init);
 
+          RAJA::forall<RAJA::omp_parallel_for_exec>( res,
+            RAJA::RangeSegment(ibegin, iend),
+            [=](Index_type i) {
+              PI_REDUCE_BODY;
+          });
+
+          m_pi = 4.0 * pi.get();
+          RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
+
+        }
+        stopTimer();
+
+      } else if constexpr (tune_idx == 1) {
+
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+          RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
+          Real_type tpi = m_pi_init;
+
+          RAJA::forall<RAJA::omp_parallel_for_exec>( res,
+            RAJA::RangeSegment(ibegin, iend),
+            RAJA::expt::Reduce<RAJA::operators::plus>(&tpi),
+            [=] (Index_type i,
+              RAJA::expt::ValOp<Real_type, RAJA::operators::plus>& pi) {
+              PI_REDUCE_BODY;
+            }
+          );
+
+          m_pi = static_cast<Real_type>(tpi) * 4.0;
+          RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
+
+        }
+        stopTimer();
+
+      } else {
+        getCout() << "\n  PI_REDUCE : Unknown OpenMP tuning index = " << tune_idx << std::endl;
       }
-      stopTimer();
 
       break;
     }
@@ -102,10 +143,28 @@ void PI_REDUCE::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_
 
   }
 
-#else
-  RAJA_UNUSED_VAR(vid);
-#endif
+}
+
+
+void PI_REDUCE::defineOpenMPVariantTunings()
+{
+
+  for (VariantID vid : {Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP}) {
+
+    addVariantTuning<&PI_REDUCE::runOpenMPVariant<0>>(
+        vid, "default");
+
+    if (vid == RAJA_OpenMP) {
+
+      addVariantTuning<&PI_REDUCE::runOpenMPVariant<1>>(
+          vid, "new");
+
+    }
+
+  }
 }
 
 } // end namespace basic
 } // end namespace rajaperf
+
+#endif

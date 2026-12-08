@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -91,6 +92,8 @@ __global__ void hydro_2d3(Real_ptr zroutdat, Real_ptr zzoutdat,
 template < size_t block_size >
 void HYDRO_2D::runCudaVariantImpl(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
   const Index_type kbeg = 1;
   const Index_type kend = m_kn - 1;
@@ -104,13 +107,15 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
   if ( vid == Base_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       constexpr size_t shmem = 0;
 
       HYDRO_2D_THREADS_PER_BLOCK_CUDA;
       HYDRO_2D_NBLOCKS_CUDA;
 
+      RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_1");
       RPlaunchCudaKernel( (hydro_2d1<HYDRO_2D_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
                           nblocks, nthreads_per_block,
                           shmem, res.get_stream(),
@@ -118,7 +123,9 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
                           zpdat, zqdat,
                           zrdat, zmdat,
                           jn, kn);
+      RP_CALI_SUBKERNEL_END("HYDRO_2D_1");
 
+      RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_2");
       RPlaunchCudaKernel( (hydro_2d2<HYDRO_2D_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
                           nblocks, nthreads_per_block,
                           shmem, res.get_stream(),
@@ -127,7 +134,9 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
                           zzdat, zrdat,
                           s,
                           jn, kn);
+      RP_CALI_SUBKERNEL_END("HYDRO_2D_2");
 
+      RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_3");
       RPlaunchCudaKernel( (hydro_2d3<HYDRO_2D_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
                           nblocks, nthreads_per_block,
                           shmem, res.get_stream(),
@@ -136,6 +145,7 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
                           zzdat, zvdat,
                           t,
                           jn, kn);
+      RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
     }
     stopTimer();
@@ -156,8 +166,10 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
       >;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_1");
       RAJA::kernel_resource<EXECPOL>(
         RAJA::make_tuple( RAJA::RangeSegment(kbeg, kend),
                           RAJA::RangeSegment(jbeg, jend)),
@@ -165,7 +177,9 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
         [=] __device__ (Index_type k, Index_type j) {
         HYDRO_2D_BODY1_RAJA;
       });
+      RP_CALI_SUBKERNEL_END("HYDRO_2D_1");
 
+      RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_2");
       RAJA::kernel_resource<EXECPOL>(
         RAJA::make_tuple( RAJA::RangeSegment(kbeg, kend),
                           RAJA::RangeSegment(jbeg, jend)),
@@ -173,7 +187,9 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
         [=] __device__ (Index_type k, Index_type j) {
         HYDRO_2D_BODY2_RAJA;
       });
+      RP_CALI_SUBKERNEL_END("HYDRO_2D_2");
 
+      RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_3");
       RAJA::kernel_resource<EXECPOL>(
         RAJA::make_tuple( RAJA::RangeSegment(kbeg, kend),
                           RAJA::RangeSegment(jbeg, jend)),
@@ -181,6 +197,7 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
         [=] __device__ (Index_type k, Index_type j) {
         HYDRO_2D_BODY3_RAJA;
       });
+      RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
     }
     stopTimer();
@@ -190,7 +207,7 @@ void HYDRO_2D::runCudaVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(HYDRO_2D, Cuda)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(HYDRO_2D, Cuda, Base_CUDA, RAJA_CUDA)
 
 } // end namespace lcals
 } // end namespace rajaperf

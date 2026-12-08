@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -10,6 +11,8 @@
 
 #include "RAJA/RAJA.hpp"
 
+#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
+
 #include <iostream>
 
 namespace rajaperf
@@ -17,27 +20,22 @@ namespace rajaperf
 namespace apps
 {
 
-
-void LTIMES_NOVIEW::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+template < size_t tune_idx >
+void LTIMES_NOVIEW::runOpenMPVariant(VariantID vid)
 {
-#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
-
   const Index_type run_reps = getRunReps();
 
   LTIMES_NOVIEW_DATA_SETUP;
-
-  auto ltimesnoview_lam = [=](Index_type d, Index_type z,
-                              Index_type g, Index_type m) {
-                                LTIMES_NOVIEW_BODY;
-                          };
 
   switch ( vid ) {
 
     case Base_OpenMP : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("LTIMES_NOVIEW_1");
         #pragma omp parallel for
         for (Index_type z = 0; z < num_z; ++z ) {
           for (Index_type g = 0; g < num_g; ++g ) {
@@ -48,6 +46,7 @@ void LTIMES_NOVIEW::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
             }
           }
         }
+        RP_CALI_SUBKERNEL_END("LTIMES_NOVIEW_1");
 
       }
       stopTimer();
@@ -57,9 +56,16 @@ void LTIMES_NOVIEW::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
 
     case Lambda_OpenMP : {
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      auto ltimesnoview_lam = [=](Index_type d, Index_type z,
+                                  Index_type g, Index_type m) {
+                                LTIMES_NOVIEW_BODY;
+                              };
 
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("LTIMES_NOVIEW_1");
         #pragma omp parallel for
         for (Index_type z = 0; z < num_z; ++z ) {
           for (Index_type g = 0; g < num_g; ++g ) {
@@ -70,6 +76,7 @@ void LTIMES_NOVIEW::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
             }
           }
         }
+        RP_CALI_SUBKERNEL_END("LTIMES_NOVIEW_1");
 
       }
       stopTimer();
@@ -79,31 +86,92 @@ void LTIMES_NOVIEW::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
 
     case RAJA_OpenMP : {
 
-      using EXEC_POL =
-        RAJA::KernelPolicy<
-          RAJA::statement::For<1, RAJA::omp_parallel_for_exec, // z
-            RAJA::statement::For<2, RAJA::seq_exec,            // g
-              RAJA::statement::For<3, RAJA::seq_exec,          // m
-                RAJA::statement::For<0, RAJA::seq_exec,        // d
-                  RAJA::statement::Lambda<0>
+      auto res{getHostResource()};
+
+      if constexpr (tune_idx == 0) {
+
+        auto ltimesnoview_lam = [=](Index_type d, Index_type z,
+                                    Index_type g, Index_type m) {
+                                  LTIMES_NOVIEW_BODY;
+                                };
+
+        using EXEC_POL =
+          RAJA::KernelPolicy<
+            RAJA::statement::For<1, RAJA::omp_parallel_for_exec, // z
+              RAJA::statement::For<2, RAJA::seq_exec,            // g
+                RAJA::statement::For<3, RAJA::seq_exec,          // m
+                  RAJA::statement::For<0, RAJA::seq_exec,        // d
+                    RAJA::statement::Lambda<0>
+                  >
                 >
               >
             >
-          >
-        >;
+          >;
 
-      startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        RAJA::kernel<EXEC_POL>( RAJA::make_tuple(RAJA::RangeSegment(0, num_d),
-                                                 RAJA::RangeSegment(0, num_z),
-                                                 RAJA::RangeSegment(0, num_g),
-                                                 RAJA::RangeSegment(0, num_m)),
-                                ltimesnoview_lam
-                              );
+          RP_CALI_SUBKERNEL_BEGIN("LTIMES_NOVIEW_1");
+          RAJA::kernel_resource<EXEC_POL>( RAJA::make_tuple(RAJA::RangeSegment(0, num_d),
+                                                            RAJA::RangeSegment(0, num_z),
+                                                            RAJA::RangeSegment(0, num_g),
+                                                            RAJA::RangeSegment(0, num_m)),
+                                           res,
+                                           ltimesnoview_lam
+                                         );
+          RP_CALI_SUBKERNEL_END("LTIMES_NOVIEW_1");
+
+        }
+        stopTimer();
+
+      } else if constexpr (tune_idx == 1) {
+
+        using launch_policy = RAJA::LaunchPolicy<RAJA::omp_launch_t>;
+
+        using z_policy = RAJA::LoopPolicy<RAJA::omp_for_exec>;
+
+        using g_policy = RAJA::LoopPolicy<RAJA::seq_exec>;
+
+        using m_policy = RAJA::LoopPolicy<RAJA::seq_exec>;
+
+        using d_policy = RAJA::LoopPolicy<RAJA::seq_exec>;
+
+        startTimer();
+        // Loop counter increment uses macro to quiet C++20 compiler warning
+        for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+          RP_CALI_SUBKERNEL_BEGIN("LTIMES_NOVIEW_1");
+          RAJA::launch<launch_policy>( res,
+              RAJA::LaunchParams(),
+              [=] RAJA_HOST_DEVICE(RAJA::LaunchContext ctx) {
+
+                RAJA::loop<z_policy>(ctx, RAJA::RangeSegment(0, num_z),
+                  [&](Index_type z) {
+                    RAJA::loop<g_policy>(ctx, RAJA::RangeSegment(0, num_g),
+                      [&](Index_type g) {
+                        RAJA::loop<m_policy>(ctx, RAJA::RangeSegment(0, num_m),
+                          [&](Index_type m) {
+                            RAJA::loop<d_policy>(ctx, RAJA::RangeSegment(0, num_d),
+                              [&](Index_type d) {
+                                LTIMES_NOVIEW_BODY
+                              }
+                            ); // RAJA::loop<d_policy>
+                          }
+                        ); // RAJA::loop<m_policy>
+                      }
+                    ); // RAJA::loop<g_policy>
+                  }
+                ); // RAJA::loop<z_policy>
+
+              } // outer lambda (ctx)
+          );    // RAJA::launch
+          RP_CALI_SUBKERNEL_END("LTIMES_NOVIEW_1");
+
+        } // loop over kernel reps
+        stopTimer();
 
       }
-      stopTimer();
 
       break;
     }
@@ -114,10 +182,34 @@ void LTIMES_NOVIEW::runOpenMPVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(t
 
   }
 
-#else
-  RAJA_UNUSED_VAR(vid);
-#endif
+}
+
+
+void LTIMES_NOVIEW::defineOpenMPVariantTunings()
+{
+
+  for (VariantID vid : {Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP}) {
+
+    if (vid == RAJA_OpenMP) {
+
+      addVariantTuning<&LTIMES_NOVIEW::runOpenMPVariant<0>>(
+          vid, "kernel");
+
+      addVariantTuning<&LTIMES_NOVIEW::runOpenMPVariant<1>>(
+          vid, "launch");
+
+    } else {
+
+      addVariantTuning<&LTIMES_NOVIEW::runOpenMPVariant<0>>(
+          vid, "default");
+
+    }
+
+  }
+
 }
 
 } // end namespace apps
 } // end namespace rajaperf
+
+#endif

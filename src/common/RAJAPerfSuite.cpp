@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -21,12 +22,14 @@
 #include "basic/COPY8.hpp"
 #include "basic/DAXPY.hpp"
 #include "basic/DAXPY_ATOMIC.hpp"
+#include "basic/EMPTY.hpp"
 #include "basic/IF_QUAD.hpp"
 #include "basic/INDEXLIST.hpp"
 #include "basic/INDEXLIST_3LOOP.hpp"
 #include "basic/INIT3.hpp"
 #include "basic/INIT_VIEW1D.hpp"
 #include "basic/INIT_VIEW1D_OFFSET.hpp"
+#include "basic/MAT_MAT.hpp"
 #include "basic/MAT_MAT_SHARED.hpp"
 #include "basic/MULADDSUB.hpp"
 #include "basic/NESTED_INIT.hpp"
@@ -35,6 +38,7 @@
 #include "basic/REDUCE3_INT.hpp"
 #include "basic/REDUCE_STRUCT.hpp"
 #include "basic/TRAP_INT.hpp"
+#include "basic/MULTI_REDUCE.hpp"
 
 //
 // Lcals kernels...
@@ -85,11 +89,17 @@
 #include "apps/DIFFUSION3DPA.hpp"
 #include "apps/EDGE3D.hpp"
 #include "apps/ENERGY.hpp"
+#include "apps/FEMSWEEP.hpp"
 #include "apps/FIR.hpp"
+#include "apps/INTSC_HEXHEX.hpp"
+#include "apps/INTSC_HEXRECT.hpp"
 #include "apps/LTIMES.hpp"
 #include "apps/LTIMES_NOVIEW.hpp"
 #include "apps/MASS3DEA.hpp"
 #include "apps/MASS3DPA.hpp"
+#include "apps/MASS3DPA_ATOMIC.hpp"
+#include "apps/MASSVEC3DPA.hpp"
+#include "apps/MATVEC_3D_STENCIL.hpp"
 #include "apps/NODAL_ACCUMULATION_3D.hpp"
 #include "apps/PRESSURE.hpp"
 #include "apps/VOL3D.hpp"
@@ -104,6 +114,8 @@
 #include "algorithm/REDUCE_SUM.hpp"
 #include "algorithm/MEMSET.hpp"
 #include "algorithm/MEMCPY.hpp"
+#include "algorithm/ATOMIC.hpp"
+#include "algorithm/HISTOGRAM.hpp"
 
 //
 // Comm kernels...
@@ -125,16 +137,16 @@ namespace rajaperf
 /*!
  *******************************************************************************
  *
- * \brief Array of names for each GROUP in suite.
+ * \brief Array of names for each kernel GROUP in suite.
  *
- * IMPORTANT: This is only modified when a group is added or removed.
+ * IMPORTANT: This is only modified when a kernel group is added or removed.
  *
  *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
- *            ITEMS IN THE GroupID enum IN HEADER FILE!!!
+ *            ITEMS IN THE KernelGroupID enum IN HEADER FILE!!!
  *
  *******************************************************************************
  */
-static const std::string GroupNames [] =
+static const std::string KernelGroupNames [] =
 {
   std::string("Basic"),
   std::string("Lcals"),
@@ -144,9 +156,9 @@ static const std::string GroupNames [] =
   std::string("Algorithm"),
   std::string("Comm"),
 
-  std::string("Unknown Group")  // Keep this at the end and DO NOT remove....
+  std::string("Unknown Kernel Group")  // Keep this at the end and DO NOT remove....
 
-}; // END GroupNames
+}; // END KernelGroupNames
 
 
 /*!
@@ -157,7 +169,7 @@ static const std::string GroupNames [] =
  * IMPORTANT: This is only modified when a kernel is added or removed.
  *
  *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
- *            ITEMS IN THE KernelID enum IN HEADER FILE!!! 
+ *            ITEMS IN THE KernelID enum IN HEADER FILE!!!
  *
  *******************************************************************************
  */
@@ -171,12 +183,14 @@ static const std::string KernelNames [] =
   std::string("Basic_COPY8"),
   std::string("Basic_DAXPY"),
   std::string("Basic_DAXPY_ATOMIC"),
+  std::string("Basic_EMPTY"),
   std::string("Basic_IF_QUAD"),
   std::string("Basic_INDEXLIST"),
   std::string("Basic_INDEXLIST_3LOOP"),
   std::string("Basic_INIT3"),
   std::string("Basic_INIT_VIEW1D"),
   std::string("Basic_INIT_VIEW1D_OFFSET"),
+  std::string("Basic_MAT_MAT"),
   std::string("Basic_MAT_MAT_SHARED"),
   std::string("Basic_MULADDSUB"),
   std::string("Basic_NESTED_INIT"),
@@ -185,6 +199,7 @@ static const std::string KernelNames [] =
   std::string("Basic_REDUCE3_INT"),
   std::string("Basic_REDUCE_STRUCT"),
   std::string("Basic_TRAP_INT"),
+  std::string("Basic_MULTI_REDUCE"),
 
 //
 // Lcals kernels...
@@ -235,11 +250,17 @@ static const std::string KernelNames [] =
   std::string("Apps_DIFFUSION3DPA"),
   std::string("Apps_EDGE3D"),
   std::string("Apps_ENERGY"),
+  std::string("Apps_FEMSWEEP"),
   std::string("Apps_FIR"),
+  std::string("Apps_INTSC_HEXHEX"),
+  std::string("Apps_INTSC_HEXRECT"),
   std::string("Apps_LTIMES"),
   std::string("Apps_LTIMES_NOVIEW"),
   std::string("Apps_MASS3DEA"),
   std::string("Apps_MASS3DPA"),
+  std::string("Apps_MASS3DPA_ATOMIC"),
+  std::string("Apps_MASSVEC3DPA"),
+  std::string("Apps_MATVEC_3D_STENCIL"),
   std::string("Apps_NODAL_ACCUMULATION_3D"),
   std::string("Apps_PRESSURE"),
   std::string("Apps_VOL3D"),
@@ -254,6 +275,8 @@ static const std::string KernelNames [] =
   std::string("Algorithm_REDUCE_SUM"),
   std::string("Algorithm_MEMSET"),
   std::string("Algorithm_MEMCPY"),
+  std::string("Algorithm_ATOMIC"),
+  std::string("Algorithm_HISTOGRAM"),
 
 //
 // Comm kernels...
@@ -269,6 +292,37 @@ static const std::string KernelNames [] =
   std::string("Unknown Kernel")  // Keep this at the end and DO NOT remove....
 
 }; // END KernelNames
+
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Array of names for each Variant GROUP in suite.
+ *
+ * IMPORTANT: This is only modified when a variant set is added or removed.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE VariantSetID enum IN HEADER FILE!!!
+ *
+ *******************************************************************************
+ */
+static const std::string VariantSetNames [] =
+{
+  std::string("Base"),
+  std::string("Lambda"),
+  std::string("RAJA"),
+  std::string("Kokkos"),
+
+  std::string("Seq"),
+  std::string("OpenMP"),
+  std::string("OpenMPTarget"),
+  std::string("CUDA"),
+  std::string("HIP"),
+  std::string("SYCL"),
+
+  std::string("Unknown Variant Set")  // Keep this at the end and DO NOT remove....
+
+}; // END VariantSetNames
 
 
 /*!
@@ -294,8 +348,8 @@ static const std::string VariantNames [] =
   std::string("Lambda_OpenMP"),
   std::string("RAJA_OpenMP"),
 
-  std::string("Base_OMPTarget"),
-  std::string("RAJA_OMPTarget"),
+  std::string("Base_OpenMPTarget"),
+  std::string("RAJA_OpenMPTarget"),
 
   std::string("Base_CUDA"),
   std::string("Lambda_CUDA"),
@@ -306,6 +360,9 @@ static const std::string VariantNames [] =
   std::string("RAJA_HIP"),
 
   std::string("Kokkos_Lambda"),
+
+  std::string("Base_SYCL"),
+  std::string("RAJA_SYCL"),
 
   std::string("Unknown Variant")  // Keep this at the end and DO NOT remove....
 
@@ -352,6 +409,58 @@ static const std::string FeatureNames [] =
 /*!
  *******************************************************************************
  *
+ * \brief Array of names for each CHECKSUMCONSISTENCY class used in suite.
+ *
+ * IMPORTANT: This is only modified when a new checksum consistency class is used in suite.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE ChecksumConsistency enum IN HEADER FILE!!!
+ *
+ *******************************************************************************
+ */
+static const std::string ChecksumConsistencyNames [] =
+{
+  std::string("Consistent"),
+
+  std::string("ConsistentPerVariantTuning"),
+
+  std::string("Inconsistent"),
+
+  std::string("Unknown ChecksumConsistency")  // Keep this at the end and DO NOT remove....
+
+}; // END ChecksumConsistencyNames
+
+
+/*!
+ *******************************************************************************
+ *
+ * \brief Array of names for each COMPLEXITY used in suite.
+ *
+ * IMPORTANT: This is only modified when a new complexity is used in suite.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE Complexity enum IN HEADER FILE!!!
+ *
+ *******************************************************************************
+ */
+static const std::string ComplexityNames [] =
+{
+  std::string("N"),
+
+  std::string("NlogN"),
+
+  std::string("N^(3/2)"),
+
+  std::string("N^(2/3)"),
+
+  std::string("Unknown Complexity")  // Keep this at the end and DO NOT remove....
+
+}; // END ComplexityNames
+
+
+/*!
+ *******************************************************************************
+ *
  * \brief Array of names for each Memory Space in suite.
  *
  * IMPORTANT: This is only modified when a new memory space is added to the suite.
@@ -388,6 +497,10 @@ static const std::string DataSpaceNames [] =
   std::string("HipDevice"),
   std::string("HipDeviceFine"),
 
+  std::string("SyclPinned"),
+  std::string("SyclManaged"),
+  std::string("SyclDevice"),
+
   std::string("Unknown Memory"), // Keep this at the end and DO NOT remove....
 
   std::string("Copy"),
@@ -400,13 +513,13 @@ static const std::string DataSpaceNames [] =
 /*
  *******************************************************************************
  *
- * Return group name associated with GroupID enum value.
+ * Return group name associated with KernelGroupID enum value.
  *
  *******************************************************************************
  */
-const std::string& getGroupName(GroupID gid)
+const std::string& getKernelGroupName(KernelGroupID kgid)
 {
-  return GroupNames[gid];
+  return KernelGroupNames[static_cast<int>(kgid)];
 }
 
 
@@ -435,6 +548,19 @@ std::string getKernelName(KernelID kid)
 const std::string& getFullKernelName(KernelID kid)
 {
   return KernelNames[kid];
+}
+
+
+/*
+ *******************************************************************************
+ *
+ * Return set name associated with VariantSetID enum value.
+ *
+ *******************************************************************************
+ */
+const std::string& getVariantSetName(VariantSetID vgid)
+{
+  return VariantSetNames[static_cast<int>(vgid)];
 }
 
 
@@ -509,6 +635,13 @@ bool isVariantAvailable(VariantID vid)
   }
 #endif
 
+#if defined(RAJA_ENABLE_SYCL)
+  if ( vid == Base_SYCL ||
+       vid == RAJA_SYCL ) {
+    ret_val = true;
+  }
+#endif
+
   return ret_val;
 }
 
@@ -570,6 +703,13 @@ bool isVariantGPU(VariantID vid)
   }
 #endif
 
+#if defined(RAJA_ENABLE_SYCL)
+  if ( vid == Base_SYCL ||
+       vid == RAJA_SYCL ) {
+    ret_val = true;
+  }
+#endif
+
   return ret_val;
 }
 
@@ -583,6 +723,88 @@ bool isVariantGPU(VariantID vid)
 const std::string& getFeatureName(FeatureID fid)
 {
   return FeatureNames[fid];
+}
+
+
+/*
+ *******************************************************************************
+ *
+ * Return checksum consistency name associated with ChecksumConsistency enum value.
+ *
+ *******************************************************************************
+ */
+const std::string& getChecksumConsistencyName(ChecksumConsistency cc)
+{
+  return ChecksumConsistencyNames[static_cast<int>(cc)];
+}
+
+
+/*
+ *******************************************************************************
+ *
+ * Return complexity name associated with Complexity enum value.
+ *
+ *******************************************************************************
+ */
+const std::string& getComplexityName(Complexity ac)
+{
+  return ComplexityNames[static_cast<int>(ac)];
+}
+
+
+/*
+ *******************************************************************************
+ *
+ * Return tuning attribute name associated with TuningAttribute enum value.
+ *
+ * NOTE: TuningAttributes may be bitwise or'd together so constructing a
+ *       string for a
+ *
+ *******************************************************************************
+ */
+std::string getTuningAttributeName(TuningAttribute ta)
+{
+  std::string name;
+  if (ta == TuningAttribute::none) {
+    name = "none";
+  } else {
+    // add names of attributes and removing them from ta as they are found
+    for (TuningAttribute test : { // list all tuning attributes besides none
+              TuningAttribute::preferred_checksum
+            }) {
+      if (hasTuningAttribute(ta, test)) {
+        if (!name.empty()) {
+          name += '|';
+        }
+        switch(test) {
+          case TuningAttribute::none: // add to silence compiler warning
+            name += "none"; break; // should never be used
+          case TuningAttribute::preferred_checksum:
+            name += "preferred_checksum"; break;
+        }
+        ta = static_cast<TuningAttribute>(static_cast<size_t>(ta) ^ static_cast<size_t>(test));
+      }
+    }
+    if (ta != TuningAttribute::none) {
+      if (!name.empty()) {
+        name += '|';
+      }
+      name += "Unknown TuningAttribute";
+    }
+  }
+  return name;
+}
+
+/*!
+ *******************************************************************************
+ *
+ * Return whether tuning attribute ta has the attribute test set.
+ *
+ *******************************************************************************
+ */
+bool hasTuningAttribute(TuningAttribute ta, TuningAttribute test)
+{
+  return (static_cast<size_t>(ta) & static_cast<size_t>(test)) != static_cast<size_t>(0);
 }
 
 
@@ -610,17 +832,24 @@ bool isDataSpaceAvailable(DataSpace dataSpace)
   bool ret_val = false;
 
   switch (dataSpace) {
-    case DataSpace::Host:
-      ret_val = true; break;
+
+    case DataSpace::Host: {
+      ret_val = true;
+      break;
+    }
 
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
-    case DataSpace::Omp:
-      ret_val = true; break;
+    case DataSpace::Omp: {
+      ret_val = true;
+      break;
+    }
 #endif
 
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
-    case DataSpace::OmpTarget:
-      ret_val = true; break;
+    case DataSpace::OmpTarget: {
+      ret_val = true;
+      break;
+    }
 #endif
 
 #if defined(RAJA_ENABLE_CUDA)
@@ -630,8 +859,10 @@ bool isDataSpaceAvailable(DataSpace dataSpace)
     case DataSpace::CudaManagedDevicePreferred:
     case DataSpace::CudaManagedHostPreferredDeviceAccessed:
     case DataSpace::CudaManagedDevicePreferredHostAccessed:
-    case DataSpace::CudaDevice:
-      ret_val = true; break;
+    case DataSpace::CudaDevice: {
+      ret_val = true;
+      break;
+    }
 #endif
 
 #if defined(RAJA_ENABLE_HIP)
@@ -648,13 +879,27 @@ bool isDataSpaceAvailable(DataSpace dataSpace)
     case DataSpace::HipManagedAdviseCoarse:
 #endif
     case DataSpace::HipDevice:
-    case DataSpace::HipDeviceFine:
-      ret_val = true; break;
+    case DataSpace::HipDeviceFine: {
+      ret_val = true;
+      break;
+    }
 #endif
 
-    default:
-      ret_val = false; break;
-  }
+#if defined(RAJA_ENABLE_SYCL)
+    case DataSpace::SyclPinned:
+    case DataSpace::SyclManaged:
+    case DataSpace::SyclDevice: {
+      ret_val = true;
+      break;
+    }
+#endif
+
+    default: {
+      ret_val = false;
+      break;
+    }
+
+  } // close switch (dataSpace)
 
   return ret_val;
 }
@@ -671,10 +916,16 @@ bool isPseudoDataSpace(DataSpace dataSpace)
   bool ret_val = false;
 
   switch (dataSpace) {
-    case DataSpace::Copy:
-      ret_val = true; break;
-    default:
-      ret_val = false; break;
+
+    case DataSpace::Copy: {
+      ret_val = true;
+      break;
+    }
+    default: {
+      ret_val = false;
+      break;
+    }
+
   }
 
   return ret_val;
@@ -713,6 +964,10 @@ KernelBase* getKernelObject(KernelID kid,
        kernel = new basic::DAXPY_ATOMIC(run_params);
        break;
     }
+    case Basic_EMPTY : {
+       kernel = new basic::EMPTY(run_params);
+       break;
+    }
     case Basic_IF_QUAD : {
        kernel = new basic::IF_QUAD(run_params);
        break;
@@ -735,6 +990,10 @@ KernelBase* getKernelObject(KernelID kid,
     }
     case Basic_INIT_VIEW1D_OFFSET : {
        kernel = new basic::INIT_VIEW1D_OFFSET(run_params);
+       break;
+    }
+    case Basic_MAT_MAT : {
+       kernel = new basic::MAT_MAT(run_params);
        break;
     }
     case Basic_MAT_MAT_SHARED : {
@@ -761,12 +1020,16 @@ KernelBase* getKernelObject(KernelID kid,
        kernel = new basic::REDUCE3_INT(run_params);
        break;
     }
-    case Basic_REDUCE_STRUCT : { 
+    case Basic_REDUCE_STRUCT : {
         kernel = new basic::REDUCE_STRUCT(run_params);
         break;
-    } 	
+    }
     case Basic_TRAP_INT : {
        kernel = new basic::TRAP_INT(run_params);
+       break;
+    }
+    case Basic_MULTI_REDUCE : {
+       kernel = new basic::MULTI_REDUCE(run_params);
        break;
     }
 
@@ -922,8 +1185,20 @@ KernelBase* getKernelObject(KernelID kid,
        kernel = new apps::ENERGY(run_params);
        break;
     }
+    case Apps_FEMSWEEP : {
+       kernel = new apps::FEMSWEEP(run_params);
+       break;
+    }
     case Apps_FIR : {
        kernel = new apps::FIR(run_params);
+       break;
+    }
+    case Apps_INTSC_HEXHEX : {
+       kernel = new apps::INTSC_HEXHEX(run_params);
+       break;
+    }
+    case Apps_INTSC_HEXRECT : {
+       kernel = new apps::INTSC_HEXRECT(run_params);
        break;
     }
     case Apps_LTIMES : {
@@ -937,9 +1212,21 @@ KernelBase* getKernelObject(KernelID kid,
     case Apps_MASS3DEA : {
        kernel = new apps::MASS3DEA(run_params);
        break;
-    }      
+    }
     case Apps_MASS3DPA : {
        kernel = new apps::MASS3DPA(run_params);
+       break;
+    }
+    case Apps_MASS3DPA_ATOMIC : {
+       kernel = new apps::MASS3DPA_ATOMIC(run_params);
+       break;
+    }    
+    case Apps_MASSVEC3DPA : {
+       kernel = new apps::MASSVEC3DPA(run_params);
+       break;
+    }
+    case Apps_MATVEC_3D_STENCIL : {
+       kernel = new apps::MATVEC_3D_STENCIL(run_params);
        break;
     }
     case Apps_NODAL_ACCUMULATION_3D : {
@@ -986,6 +1273,14 @@ KernelBase* getKernelObject(KernelID kid,
        kernel = new algorithm::MEMCPY(run_params);
        break;
     }
+    case Algorithm_ATOMIC: {
+       kernel = new algorithm::ATOMIC(run_params);
+       break;
+    }
+    case Algorithm_HISTOGRAM: {
+       kernel = new algorithm::HISTOGRAM(run_params);
+       break;
+    }
 
 //
 // Comm kernels...
@@ -1019,8 +1314,108 @@ KernelBase* getKernelObject(KernelID kid,
 
   } // end switch on kernel id
 
+  if (run_params.getSizeMeaning() == RunParams::SizeMeaning::Memory) {
+
+    // find the first problem size that uses memory >= target_memory
+    // or if the kernel uses no memory use target_memory as the problem size
+
+    const Index_type target_memory = run_params.getMemory();
+    const Index_type target_reps = run_params.getReps(kernel->getDefaultReps());
+
+    Index_type (KernelBase::* getMemory)() const = nullptr;
+    switch (run_params.getMemoryMeaning()) {
+      case RunParams::MemoryMeaning::Moved:
+        getMemory = &KernelBase::getBytesMovedPerRep; break;
+      case RunParams::MemoryMeaning::Touched:
+        getMemory = &KernelBase::getBytesTouchedPerRep; break;
+      case RunParams::MemoryMeaning::Allocated:
+        getMemory = &KernelBase::getBytesAllocatedPerRep; break;
+      default:
+        getCout() << "Invalid value of memory meaning " << run_params.MemoryMeaningToStr(run_params.getMemoryMeaning()); break;
+    }
+
+
+    Index_type target_size = target_memory;
+
+    if ((kernel->*getMemory)() != 0) {
+
+      Index_type target_upper_bound = target_memory;
+      Index_type target_lower_bound = target_upper_bound;
+
+      // find initial bounds
+      // search down (assume memory usage is greater than problem size)
+      while ((kernel->*getMemory)() > target_memory &&
+             target_lower_bound > 1) {
+
+        target_upper_bound = target_lower_bound;
+        target_lower_bound /= 2;
+
+        kernel->setSize(target_lower_bound, target_reps);
+
+      }
+
+      // find the first problem size that uses memory >= target_memory
+      // bisect the upper and lower bounds
+      while (target_upper_bound != target_lower_bound) {
+
+        // note this will be target_lower_bound when (target_lower_bound == target_upper_bound-1)
+        const Index_type target_next_bound = (target_upper_bound + target_lower_bound) / 2;
+
+        kernel->setSize(target_next_bound, target_reps);
+
+        if ((kernel->*getMemory)() > target_memory) {
+
+          target_upper_bound = target_next_bound;
+
+        } else {
+
+          if (target_lower_bound != target_next_bound) {
+
+            target_lower_bound = target_next_bound;
+
+          } else {
+
+            // end of loop
+            // pick a final problem size that produces memory usage greater than
+            // or equal to target_memory
+            if ((kernel->*getMemory)() == target_memory) {
+
+              target_upper_bound = target_lower_bound;
+
+            } else {
+
+              target_lower_bound = target_upper_bound;
+
+            }
+
+          }
+
+        }
+
+      }
+
+      target_size = target_upper_bound;
+
+    }
+
+    if (target_size < run_params.getMinSize()) {
+
+      target_size = run_params.getMinSize();
+
+    }
+
+    kernel->setSize(target_size, target_reps);
+
+    // scaling the actual size tends to give smoother scaling
+    target_size = static_cast<Index_type>(kernel->getActualProblemSize()*run_params.getSizeFactor());
+
+    kernel->setSize(target_size, target_reps);
+
+  }
+
   return kernel;
 }
+
 
 // subclass of streambuf that ignores overflow
 // never printing anything to the underlying stream

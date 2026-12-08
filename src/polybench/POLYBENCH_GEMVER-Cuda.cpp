@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -125,6 +126,8 @@ __global__ void poly_gemver_234_lam(Index_type n, Lambda body)
 template < size_t block_size >
 void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
 {
+  setBlockSize(block_size);
+
   const Index_type run_reps = getRunReps();
 
   auto res{getCudaResource()};
@@ -134,34 +137,43 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
   if ( vid == Base_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       GEMVER_THREADS_PER_BLOCK_CUDA;
       GEMVER_NBLOCKS_CUDA;
       constexpr size_t shmem = 0;
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_1");
       RPlaunchCudaKernel(
         (poly_gemver_1<GEMVER_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA>),
         nblocks1, nthreads_per_block1,
         shmem, res.get_stream(),
         A, u1, v1, u2, v2, n );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_1");
 
       size_t grid_size = RAJA_DIVIDE_CEILING_INT(n, block_size);
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_2");
       RPlaunchCudaKernel( (poly_gemver_2<block_size>),
                           grid_size, block_size,
                           shmem, res.get_stream(),
                           A, x, y, beta, n );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_2");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_3");
       RPlaunchCudaKernel( (poly_gemver_3<block_size>),
                           grid_size, block_size,
                           shmem, res.get_stream(),
                           x, z, n );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_3");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_4");
       RPlaunchCudaKernel( (poly_gemver_4<block_size>),
                           grid_size, block_size,
                           shmem, res.get_stream(),
                           A, x, w, alpha, n );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_4");
 
     }
     stopTimer();
@@ -169,7 +181,8 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
   } else if ( vid == Lambda_CUDA ) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       GEMVER_THREADS_PER_BLOCK_CUDA;
       GEMVER_NBLOCKS_CUDA;
@@ -179,12 +192,14 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
         POLYBENCH_GEMVER_BODY1;
       };
   
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_1");
       RPlaunchCudaKernel(
        (poly_gemver_1_lam<GEMVER_THREADS_PER_BLOCK_TEMPLATE_PARAMS_CUDA,
                           decltype(poly_gemver1_lambda)>),
        nblocks1, nthreads_per_block1,
        shmem, res.get_stream(),
        n, poly_gemver1_lambda );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_1");
 
       size_t grid_size = RAJA_DIVIDE_CEILING_INT(n, block_size);
 
@@ -196,21 +211,25 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
         POLYBENCH_GEMVER_BODY4;
       };
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_2");
       RPlaunchCudaKernel( (poly_gemver_234_lam<block_size,
                                                decltype(poly_gemver2_lambda)>),
                           grid_size, block_size,
                           shmem, res.get_stream(),
                           n, poly_gemver2_lambda );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_2");
 
       auto poly_gemver3_lambda = [=] __device__ (Index_type i) {
         POLYBENCH_GEMVER_BODY5;
       };
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_3");
       RPlaunchCudaKernel( (poly_gemver_234_lam<block_size,
                                                decltype(poly_gemver3_lambda)>),
                           grid_size, block_size,
                           shmem, res.get_stream(),
                           n, poly_gemver3_lambda );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_3");
 
       auto poly_gemver4_lambda = [=] __device__ (Index_type i) {
         POLYBENCH_GEMVER_BODY6;
@@ -220,11 +239,13 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
         POLYBENCH_GEMVER_BODY8;
       };
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_4");
       RPlaunchCudaKernel( (poly_gemver_234_lam<block_size,
                                                decltype(poly_gemver4_lambda)>),
                           grid_size, block_size,
                           shmem, res.get_stream(),
                           n, poly_gemver4_lambda );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_4");
 
     }
     stopTimer();
@@ -260,8 +281,10 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
     using EXEC_POL3 = RAJA::cuda_exec<block_size, true /*async*/>;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_1");
       RAJA::kernel_resource<EXEC_POL1>(
         RAJA::make_tuple(RAJA::RangeSegment{0, n},
                          RAJA::RangeSegment{0, n}),
@@ -270,7 +293,9 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
           POLYBENCH_GEMVER_BODY1_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_1");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_2");
       RAJA::kernel_param_resource<EXEC_POL24>(
         RAJA::make_tuple(RAJA::RangeSegment{0, n},
                          RAJA::RangeSegment{0, n}),
@@ -287,13 +312,17 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
           POLYBENCH_GEMVER_BODY4_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_2");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_3");
       RAJA::forall<EXEC_POL3> ( res, RAJA::RangeSegment{0, n},
         [=] __device__ (Index_type i) {
           POLYBENCH_GEMVER_BODY5_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_3");
 
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMVER_4");
       RAJA::kernel_param_resource<EXEC_POL24>(
         RAJA::make_tuple(RAJA::RangeSegment{0, n},
                          RAJA::RangeSegment{0, n}),
@@ -310,6 +339,7 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
           POLYBENCH_GEMVER_BODY8_RAJA;
         }
       );
+      RP_CALI_SUBKERNEL_END("POLYBENCH_GEMVER_4");
 
     }
     stopTimer();
@@ -319,7 +349,7 @@ void POLYBENCH_GEMVER::runCudaVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_GEMVER, Cuda)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(POLYBENCH_GEMVER, Cuda, Base_CUDA, Lambda_CUDA, RAJA_CUDA)
 
 } // end namespace polybench
 } // end namespace rajaperf

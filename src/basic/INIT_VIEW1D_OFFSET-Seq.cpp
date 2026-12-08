@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -18,7 +19,7 @@ namespace basic
 {
 
 
-void INIT_VIEW1D_OFFSET::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
+void INIT_VIEW1D_OFFSET::runSeqVariant(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 1;
@@ -31,11 +32,14 @@ void INIT_VIEW1D_OFFSET::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
     case Base_Seq : {
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("INIT_VIEW1D_OFFSET_1");
         for (Index_type i = ibegin; i < iend; ++i ) {
           INIT_VIEW1D_OFFSET_BODY;
         }
+        RP_CALI_SUBKERNEL_END("INIT_VIEW1D_OFFSET_1");
 
       }
       stopTimer();
@@ -51,11 +55,14 @@ void INIT_VIEW1D_OFFSET::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
                                        };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+        RP_CALI_SUBKERNEL_BEGIN("INIT_VIEW1D_OFFSET_1");
         for (Index_type i = ibegin; i < iend; ++i ) {
           initview1doffset_base_lam(i);
         }
+        RP_CALI_SUBKERNEL_END("INIT_VIEW1D_OFFSET_1");
 
       }
       stopTimer();
@@ -65,6 +72,8 @@ void INIT_VIEW1D_OFFSET::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
 
     case RAJA_Seq : {
 
+      auto res{getHostResource()}; 
+
       INIT_VIEW1D_OFFSET_VIEW_RAJA;
 
       auto initview1doffset_lam = [=](Index_type i) {
@@ -72,10 +81,13 @@ void INIT_VIEW1D_OFFSET::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
                                   };
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
-        RAJA::forall<RAJA::seq_exec>(
+        RP_CALI_SUBKERNEL_BEGIN("INIT_VIEW1D_OFFSET_1");
+        RAJA::forall<RAJA::seq_exec>( res,
           RAJA::RangeSegment(ibegin, iend), initview1doffset_lam);
+        RP_CALI_SUBKERNEL_END("INIT_VIEW1D_OFFSET_1");
 
       }
       stopTimer();
@@ -91,6 +103,8 @@ void INIT_VIEW1D_OFFSET::runSeqVariant(VariantID vid, size_t RAJAPERF_UNUSED_ARG
   }
 
 }
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(INIT_VIEW1D_OFFSET, Seq, Base_Seq, Lambda_Seq, RAJA_Seq)
 
 } // end namespace basic
 } // end namespace rajaperf

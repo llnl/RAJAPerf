@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -74,7 +75,8 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
     HALO_PACKING_FUSED_MANUAL_FUSER_SETUP_OMP_TARGET;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       Index_type pack_index = 0;
       Index_type pack_len_sum = 0;
@@ -96,6 +98,7 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       }
       HALO_PACKING_FUSED_MANUAL_FUSER_COPY_PACK_OMP_TARGET;
       Index_type pack_len_ave = (pack_len_sum + pack_index-1) / pack_index;
+      RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_FUSED_pack");
       #pragma omp target is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did )
       #pragma omp teams distribute parallel for collapse(2) schedule(static, 1)
       for (Index_type j = 0; j < pack_index; j++) {
@@ -111,12 +114,13 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
           }
         }
       }
+      RP_CALI_SUBKERNEL_END("HALO_PACKING_FUSED_pack");
       if (separate_buffers) {
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Index_type len = pack_index_list_lengths[l];
-          copyData(DataSpace::Host, send_buffers[l],
-                   dataSpace, pack_buffers[l],
-                   len*num_vars);
+          omp_target_memcpy(send_buffers[l], pack_buffers[l],
+                            len*num_vars*sizeof(Real_type),
+                            0, 0, did, hid);
         }
       }
 
@@ -128,9 +132,9 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
         Int_ptr list = unpack_index_lists[l];
         Index_type len = unpack_index_list_lengths[l];
         if (separate_buffers) {
-          copyData(dataSpace, unpack_buffers[l],
-                   DataSpace::Host, recv_buffers[l],
-                   len*num_vars);
+          omp_target_memcpy(unpack_buffers[l], recv_buffers[l],
+                            len*num_vars*sizeof(Real_type),
+                            0, 0, hid, did);
         }
 
         for (Index_type v = 0; v < num_vars; ++v) {
@@ -146,6 +150,7 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       }
       HALO_PACKING_FUSED_MANUAL_FUSER_COPY_UNPACK_OMP_TARGET;
       Index_type unpack_len_ave = (unpack_len_sum + unpack_index-1) / unpack_index;
+      RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_FUSED_unpack");
       #pragma omp target is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did )
       #pragma omp teams distribute parallel for collapse(2) schedule(static, 1)
       for (Index_type j = 0; j < unpack_index; j++) {
@@ -161,6 +166,7 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
           }
         }
       }
+      RP_CALI_SUBKERNEL_END("HALO_PACKING_FUSED_unpack");
 
     }
     stopTimer();
@@ -176,6 +182,8 @@ template < typename dispatch_helper >
 void HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
+
+  auto res{getOmpTargetResource()};
 
   HALO_PACKING_FUSED_DATA_SETUP;
 
@@ -220,7 +228,8 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup(VariantID vid)
     pool_unpack.reserve(num_neighbors * num_vars, 1024ull*1024ull);
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Real_ptr buffer = pack_buffers[l];
@@ -233,13 +242,13 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup(VariantID vid)
         }
       }
       workgroup group_pack = pool_pack.instantiate();
-      worksite site_pack = group_pack.run();
+      RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_FUSED_pack");
+      worksite site_pack = group_pack.run(res);
+      RP_CALI_SUBKERNEL_END("HALO_PACKING_FUSED_pack");
       if (separate_buffers) {
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Index_type len = pack_index_list_lengths[l];
-          copyData(DataSpace::Host, send_buffers[l],
-                   dataSpace, pack_buffers[l],
-                   len*num_vars);
+          res.memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
         }
       }
 
@@ -248,9 +257,7 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup(VariantID vid)
         Int_ptr list = unpack_index_lists[l];
         Index_type len = unpack_index_list_lengths[l];
         if (separate_buffers) {
-          copyData(dataSpace, unpack_buffers[l],
-                   DataSpace::Host, recv_buffers[l],
-                   len*num_vars);
+          res.memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
         }
 
         for (Index_type v = 0; v < num_vars; ++v) {
@@ -260,7 +267,9 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup(VariantID vid)
         }
       }
       workgroup group_unpack = pool_unpack.instantiate();
-      worksite site_unpack = group_unpack.run();
+      RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_FUSED_unpack");
+      worksite site_unpack = group_unpack.run(res);
+      RP_CALI_SUBKERNEL_END("HALO_PACKING_FUSED_unpack");
 
     }
     stopTimer();
@@ -270,56 +279,32 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup(VariantID vid)
   }
 }
 
-void HALO_PACKING_FUSED::runOpenMPTargetVariant(VariantID vid, size_t tune_idx)
+void HALO_PACKING_FUSED::defineOpenMPTargetVariantTunings()
 {
-  size_t t = 0;
 
-  if (vid == Base_OpenMPTarget) {
+  for (VariantID vid : {Base_OpenMPTarget, RAJA_OpenMPTarget}) {
 
-    if (tune_idx == t) {
+    if (vid == Base_OpenMPTarget) {
 
-      runOpenMPTargetVariantDirect(vid);
+      addVariantTuning<&HALO_PACKING_FUSED::runOpenMPTargetVariantDirect>(
+          vid, "direct");
 
     }
 
-    t += 1;
+    if (vid == RAJA_OpenMPTarget) {
+
+      seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
+
+        addVariantTuning<&HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup<
+                             decltype(dispatch_helper)>>(
+            vid, decltype(dispatch_helper)::get_name());
+
+      });
+
+    }
 
   }
 
-  if (vid == RAJA_OpenMPTarget) {
-
-    seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
-
-      if (tune_idx == t) {
-
-        runOpenMPTargetVariantWorkGroup<decltype(dispatch_helper)>(vid);
-
-      }
-
-      t += 1;
-
-    });
-
-  }
-}
-
-void HALO_PACKING_FUSED::setOpenMPTargetTuningDefinitions(VariantID vid)
-{
-  if (vid == Base_OpenMPTarget) {
-
-    addVariantTuningName(vid, "direct");
-
-  }
-
-  if (vid == RAJA_OpenMPTarget) {
-
-    seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
-
-      addVariantTuningName(vid, decltype(dispatch_helper)::get_name());
-
-    });
-
-  }
 }
 
 } // end namespace comm

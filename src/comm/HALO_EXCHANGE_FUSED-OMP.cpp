@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -11,6 +12,8 @@
 #include "RAJA/RAJA.hpp"
 
 #if defined(RAJA_PERFSUITE_ENABLE_MPI)
+
+#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
 #include <iostream>
 
@@ -22,7 +25,6 @@ namespace comm
 
 void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
 {
-#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
   const Index_type run_reps = getRunReps();
 
@@ -35,7 +37,8 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
       HALO_EXCHANGE_FUSED_MANUAL_FUSER_SETUP;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Index_type len = unpack_index_list_lengths[l];
@@ -74,6 +77,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
           }
         }
 #else
+        RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_pack");
         #pragma omp parallel for
         for (Index_type j = 0; j < pack_index; j++) {
           Real_ptr   buffer = pack_ptr_holders[j].buffer;
@@ -84,13 +88,12 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
             HALO_PACK_BODY;
           }
         }
+        RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_pack");
 #endif
         if (separate_buffers) {
           for (Index_type l = 0; l < num_neighbors; ++l) {
             Index_type len = pack_index_list_lengths[l];
-            copyData(DataSpace::Host, send_buffers[l],
-                     dataSpace, pack_buffers[l],
-                     len*num_vars);
+            memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
           }
         }
         for (Index_type l = 0; l < num_neighbors; ++l) {
@@ -108,9 +111,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
           Int_ptr list = unpack_index_lists[l];
           Index_type len = unpack_index_list_lengths[l];
           if (separate_buffers) {
-            copyData(dataSpace, unpack_buffers[l],
-                     DataSpace::Host, recv_buffers[l],
-                     len*num_vars);
+            memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
           }
 
           for (Index_type v = 0; v < num_vars; ++v) {
@@ -138,6 +139,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
           }
         }
 #else
+        RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_unpack");
         #pragma omp parallel for
         for (Index_type j = 0; j < unpack_index; j++) {
           Real_ptr   buffer = unpack_ptr_holders[j].buffer;
@@ -148,6 +150,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
             HALO_UNPACK_BODY;
           }
         }
+        RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
 #endif
 
         MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
@@ -165,7 +168,8 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
       HALO_EXCHANGE_FUSED_MANUAL_LAMBDA_FUSER_SETUP;
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Index_type len = unpack_index_list_lengths[l];
@@ -202,6 +206,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
           }
         }
 #else
+        RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_pack");
         #pragma omp parallel for
         for (Index_type j = 0; j < pack_index; j++) {
           auto       pack_lambda = pack_lambdas[j];
@@ -210,13 +215,12 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
             pack_lambda(i);
           }
         }
+        RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_pack");
 #endif
         if (separate_buffers) {
           for (Index_type l = 0; l < num_neighbors; ++l) {
             Index_type len = pack_index_list_lengths[l];
-            copyData(DataSpace::Host, send_buffers[l],
-                     dataSpace, pack_buffers[l],
-                     len*num_vars);
+            memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
           }
         }
         for (Index_type l = 0; l < num_neighbors; ++l) {
@@ -234,9 +238,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
           Int_ptr list = unpack_index_lists[l];
           Index_type len = unpack_index_list_lengths[l];
           if (separate_buffers) {
-            copyData(dataSpace, unpack_buffers[l],
-                     DataSpace::Host, recv_buffers[l],
-                     len*num_vars);
+            memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
           }
 
           for (Index_type v = 0; v < num_vars; ++v) {
@@ -262,6 +264,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
           }
         }
 #else
+        RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_unpack");
         #pragma omp parallel for
         for (Index_type j = 0; j < unpack_index; j++) {
           auto       unpack_lambda = unpack_lambdas[j];
@@ -270,6 +273,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
             unpack_lambda(i);
           }
         }
+        RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
 #endif
 
         MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
@@ -288,15 +292,11 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantDirect(VariantID vid)
 
   }
 
-#else
-  RAJA_UNUSED_VAR(vid);
-#endif
 }
 
 template < typename dispatch_helper >
 void HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup(VariantID vid)
 {
-#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
   const Index_type run_reps = getRunReps();
 
@@ -305,6 +305,8 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup(VariantID vid)
   switch ( vid ) {
 
     case RAJA_OpenMP : {
+
+      auto res{getHostResource()};
 
       using AllocatorHolder = RAJAPoolAllocatorHolder<
         RAJA::basic_mempool::MemPool<RAJA::basic_mempool::generic_allocator>>;
@@ -345,7 +347,8 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup(VariantID vid)
       pool_unpack.reserve(num_neighbors * num_vars, 1024ull*1024ull);
 
       startTimer();
-      for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         for (Index_type l = 0; l < num_neighbors; ++l) {
           Index_type len = unpack_index_list_lengths[l];
@@ -364,13 +367,13 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup(VariantID vid)
           }
         }
         workgroup group_pack = pool_pack.instantiate();
-        worksite site_pack = group_pack.run();
+        RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_pack");
+        worksite site_pack = group_pack.run(res);
+        RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_pack");
         if (separate_buffers) {
           for (Index_type l = 0; l < num_neighbors; ++l) {
             Index_type len = pack_index_list_lengths[l];
-            copyData(DataSpace::Host, send_buffers[l],
-                     dataSpace, pack_buffers[l],
-                     len*num_vars);
+            res.memcpy(send_buffers[l], pack_buffers[l], len*num_vars*sizeof(Real_type));
           }
         }
         for (Index_type l = 0; l < num_neighbors; ++l) {
@@ -386,9 +389,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup(VariantID vid)
           Int_ptr list = unpack_index_lists[l];
           Index_type len = unpack_index_list_lengths[l];
           if (separate_buffers) {
-            copyData(dataSpace, unpack_buffers[l],
-                     DataSpace::Host, recv_buffers[l],
-                     len*num_vars);
+            res.memcpy(unpack_buffers[l], recv_buffers[l], len*num_vars*sizeof(Real_type));
           }
 
           for (Index_type v = 0; v < num_vars; ++v) {
@@ -398,7 +399,9 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup(VariantID vid)
           }
         }
         workgroup group_unpack = pool_unpack.instantiate();
-        worksite site_unpack = group_unpack.run();
+        RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_unpack");
+        worksite site_unpack = group_unpack.run(res);
+        RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
 
         MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
 
@@ -414,64 +417,40 @@ void HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup(VariantID vid)
 
   }
 
-#else
-  RAJA_UNUSED_VAR(vid);
-#endif
 }
 
-void HALO_EXCHANGE_FUSED::runOpenMPVariant(VariantID vid, size_t tune_idx)
+
+void HALO_EXCHANGE_FUSED::defineOpenMPVariantTunings()
 {
-  size_t t = 0;
 
-  if (vid == Base_OpenMP || vid == Lambda_OpenMP) {
+  for (VariantID vid : {Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP}) {
 
-    if (tune_idx == t) {
+    if (vid == Base_OpenMP || vid == Lambda_OpenMP) {
 
-      runOpenMPVariantDirect(vid);
+      addVariantTuning<&HALO_EXCHANGE_FUSED::runOpenMPVariantDirect>(
+          vid, "direct");
 
     }
 
-    t += 1;
+    if (vid == RAJA_OpenMP) {
+
+      seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
+
+        addVariantTuning<&HALO_EXCHANGE_FUSED::runOpenMPVariantWorkGroup<
+                             decltype(dispatch_helper)>>(
+            vid, decltype(dispatch_helper)::get_name());
+
+      });
+
+    }
 
   }
 
-  if (vid == RAJA_OpenMP) {
-
-    seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
-
-      if (tune_idx == t) {
-
-        runOpenMPVariantWorkGroup<decltype(dispatch_helper)>(vid);
-
-      }
-
-      t += 1;
-
-    });
-
-  }
-}
-
-void HALO_EXCHANGE_FUSED::setOpenMPTuningDefinitions(VariantID vid)
-{
-  if (vid == Base_OpenMP || vid == Lambda_OpenMP) {
-
-    addVariantTuningName(vid, "direct");
-
-  }
-
-  if (vid == RAJA_OpenMP) {
-
-    seq_for(workgroup_dispatch_helpers{}, [&](auto dispatch_helper) {
-
-      addVariantTuningName(vid, decltype(dispatch_helper)::get_name());
-
-    });
-
-  }
 }
 
 } // end namespace comm
 } // end namespace rajaperf
+
+#endif
 
 #endif

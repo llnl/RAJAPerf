@@ -1,7 +1,8 @@
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
-// Copyright (c) 2017-24, Lawrence Livermore National Security, LLC
-// and RAJA Performance Suite project contributors.
-// See the RAJAPerf/LICENSE file for details.
+// Copyright (c) Lawrence Livermore National Security, LLC and other 
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
 //
 // SPDX-License-Identifier: (BSD-3-Clause)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
@@ -10,14 +11,23 @@
 #include "CudaDataUtils.hpp"
 #include "HipDataUtils.hpp"
 #include "OpenMPTargetDataUtils.hpp"
+#include "SyclDataUtils.hpp"
 
+#include "KernelBase.hpp"
 
+#include "RAJA/util/reduce.hpp"
 #include "RAJA/internal/MemUtils_CPU.hpp"
 
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <iomanip>
+
+#if defined(_WIN32)
+#include<direct.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace rajaperf
 {
@@ -99,6 +109,21 @@ bool isHipDataSpace(DataSpace dataSpace)
     case DataSpace::HipManagedAdviseCoarse:
     case DataSpace::HipDevice:
     case DataSpace::HipDeviceFine:
+      return true;
+    default:
+      return false;
+  }
+}
+
+/*!
+ * \brief Get if the data space is a sycl DataSpace.
+ */
+bool isSyclDataSpace(DataSpace dataSpace)
+{
+  switch (dataSpace) {
+    case DataSpace::SyclPinned:
+    case DataSpace::SyclManaged:
+    case DataSpace::SyclDevice:
       return true;
     default:
       return false;
@@ -263,6 +288,25 @@ void* allocData(DataSpace dataSpace, Size_type nbytes, Size_type align)
     } break;
 #endif
 
+#if defined(RAJA_ENABLE_SYCL)
+    case DataSpace::SyclPinned:
+    {
+      auto qu = camp::resources::Sycl::get_default().get_queue();
+      ptr = detail::allocSyclPinnedData(nbytes, qu);
+    } break;
+    case DataSpace::SyclManaged:
+    {
+      auto qu = camp::resources::Sycl::get_default().get_queue();
+      ptr = detail::allocSyclManagedData(nbytes, qu);
+    } break;
+    case DataSpace::SyclDevice:
+    {
+      auto qu = camp::resources::Sycl::get_default().get_queue();
+      ptr = detail::allocSyclDeviceData(nbytes, qu);
+    } break;
+#endif
+
+
     default:
     {
       throw std::invalid_argument("allocData : Unknown data space");
@@ -307,6 +351,14 @@ void copyData(DataSpace dst_dataSpace, void* dst_ptr,
   else if (isHipDataSpace(dst_dataSpace) ||
            isHipDataSpace(src_dataSpace)) {
     detail::copyHipData(dst_ptr, src_ptr, nbytes);
+  }
+#endif
+
+#if defined(RAJA_ENABLE_SYCL)
+  else if (isSyclDataSpace(dst_dataSpace) ||
+           isSyclDataSpace(src_dataSpace)) {
+    auto qu = camp::resources::Sycl::get_default().get_queue();
+    detail::copySyclData(dst_ptr, src_ptr, nbytes, qu);
   }
 #endif
 
@@ -393,6 +445,26 @@ void deallocData(DataSpace dataSpace, void* ptr)
     } break;
 #endif
 
+#if defined(RAJA_ENABLE_SYCL)
+    case DataSpace::SyclPinned:
+    {
+      auto qu = camp::resources::Sycl::get_default().get_queue();
+      detail::deallocSyclPinnedData(ptr, qu);
+    } break;
+    case DataSpace::SyclManaged:
+    {
+      auto qu = camp::resources::Sycl::get_default().get_queue();
+      detail::deallocSyclManagedData(ptr, qu);
+    } break;
+    case DataSpace::SyclDevice:
+    {
+      auto qu = camp::resources::Sycl::get_default().get_queue();
+      detail::deallocSyclDeviceData(ptr, qu);
+    } break;
+#endif
+
+
+
     default:
     {
       throw std::invalid_argument("deallocData : Unknown data space");
@@ -439,30 +511,6 @@ void initData(Real_ptr& ptr, Size_type len)
   for (Size_type i = 0; i < len; ++i) {
     ptr[i] = factor*(i + 1.1)/(i + 1.12345);
   }
-
-  incDataInitCount();
-}
-
-/*
- * Initialize Real_type data array to constant values.
- */
-void initDataConst(Real_ptr& ptr, Size_type len, Real_type val)
-{
-  for (Size_type i = 0; i < len; ++i) {
-    ptr[i] = val;
-  };
-
-  incDataInitCount();
-}
-
-/*
- * Initialize Index_type data array to constant values.
- */
-void initDataConst(Index_type*& ptr, Size_type len, Index_type val)
-{
-  for (Size_type i = 0; i < len; ++i) {
-    ptr[i] = val;
-  };
 
   incDataInitCount();
 }
@@ -525,73 +573,84 @@ void initData(Real_type& d)
   incDataInitCount();
 }
 
+// _calc_checksum_impl_start
+/*
+ * Calculate a different multiplier for each index.
+ * The multiplier is in the range [0.5, 1.5]
+ */
+Checksum_type calcMultiplier(double index, double offset)
+{
+  static constexpr double pi_inv = 0.3183098861837906715377675267450287240689L;
+  static constexpr double half = 0.5;
+
+  double val = (index + offset) * pi_inv;
+
+  double mult = val - std::floor(val) + half;
+
+  return mult;
+}
+
 /*
  * Calculate and return checksum for data arrays.
  */
-long double calcChecksum(Int_ptr ptr, Size_type len,
-                         Real_type scale_factor)
+template < typename Data_getter >
+Checksum_type calcChecksumImpl(Data_getter data, Size_type len)
 {
-  long double tchk = 0.0;
-  long double ckahan = 0.0;
+  static constexpr Checksum_type zero = 0.0;
+
+  RAJA::KahanSum<Checksum_type> chk(0.0);
+
   for (Size_type j = 0; j < len; ++j) {
-    long double x = (std::abs(std::sin(j+1.0))+0.5) * ptr[j];
-    long double y = x - ckahan;
-    volatile long double t = tchk + y;
-    volatile long double z = t - tchk;
-    ckahan = z - y;
-    tchk = t;
-#if 0 // RDH DEBUG
-    if ( (j % 100) == 0 ) {
-      getCout() << "j : tchk = " << j << " : " << tchk << std::endl;
-    }
-#endif
+
+    Checksum_type val = data(j);
+
+    chk += calcMultiplier(j, (val >= zero) ? 1.0 : 0.5) * std::abs(val);
+
   }
-  tchk *= scale_factor;
-  return tchk;
+
+  return chk.get();
+}
+// _calc_checksum_impl_end
+
+Checksum_type calcChecksum(Int_ptr ptr, Size_type len)
+{
+  return calcChecksumImpl([=](Size_type j) {
+    return static_cast<Checksum_type>(ptr[j]);
+  }, len);
 }
 
-long double calcChecksum(Real_ptr ptr, Size_type len,
-                         Real_type scale_factor)
+Checksum_type calcChecksum(unsigned long long* ptr, Size_type len)
 {
-  long double tchk = 0.0;
-  long double ckahan = 0.0;
-  for (Size_type j = 0; j < len; ++j) {
-    long double x = (std::abs(std::sin(j+1.0))+0.5) * ptr[j];
-    long double y = x - ckahan;
-    volatile long double t = tchk + y;
-    volatile long double z = t - tchk;
-    ckahan = z - y;
-    tchk = t;
-#if 0 // RDH DEBUG
-    if ( (j % 100) == 0 ) {
-      getCout() << "j : tchk = " << j << " : " << tchk << std::endl;
-    }
-#endif
-  }
-  tchk *= scale_factor;
-  return tchk;
+  return calcChecksumImpl([=](Size_type j) {
+    return static_cast<Checksum_type>(ptr[j]);
+  }, len);
 }
 
-long double calcChecksum(Complex_ptr ptr, Size_type len,
-                         Real_type scale_factor)
+Checksum_type calcChecksum(Real_ptr ptr, Size_type len)
 {
-  long double tchk = 0.0;
-  long double ckahan = 0.0;
+  return calcChecksumImpl([=](Size_type j) {
+    return static_cast<Checksum_type>(ptr[j]);
+  }, len);
+}
+
+Checksum_type calcChecksum(Complex_ptr ptr, Size_type len)
+{
+  static constexpr Checksum_type zero = 0.0;
+
+  RAJA::KahanSum<Checksum_type> chk(0.0);
+
   for (Size_type j = 0; j < len; ++j) {
-    long double x = (std::abs(std::sin(j+1.0))+0.5) * (real(ptr[j])+imag(ptr[j]));
-    long double y = x - ckahan;
-    volatile long double t = tchk + y;
-    volatile long double z = t - tchk;
-    ckahan = z - y;
-    tchk = t;
-#if 0 // RDH DEBUG
-    if ( (j % 100) == 0 ) {
-      getCout() << "j : tchk = " << j << " : " << tchk << std::endl;
-    }
-#endif
+
+    Checksum_type rval = real(ptr[j]);
+
+    chk += calcMultiplier(j, (rval >= zero) ? 1.00 : 0.50) * std::abs(rval);
+
+    Checksum_type ival = imag(ptr[j]);
+
+    chk += calcMultiplier(j, (ival >= zero) ? 1.25 : 0.75) * std::abs(ival);
+
   }
-  tchk *= scale_factor;
-  return tchk;
+  return chk.get();
 }
 
 }  // closing brace for detail namespace
@@ -624,6 +683,7 @@ DataSpace hostCopyDataSpace(DataSpace dataSpace)
     case DataSpace::HipManaged:
     case DataSpace::HipManagedAdviseFine:
     case DataSpace::HipManagedAdviseCoarse:
+    case DataSpace::SyclPinned:
       return dataSpace;
 
     case DataSpace::OmpTarget:
@@ -638,6 +698,10 @@ DataSpace hostCopyDataSpace(DataSpace dataSpace)
     case DataSpace::HipDevice:
     case DataSpace::HipDeviceFine:
       return DataSpace::HipPinned;
+
+    case DataSpace::SyclManaged:
+    case DataSpace::SyclDevice:
+      return DataSpace::SyclPinned;
 
     default:
     {
@@ -677,6 +741,8 @@ DataSpace hostAccessibleDataSpace(DataSpace dataSpace)
     case DataSpace::HipManagedAdviseCoarse:
     case DataSpace::HipDevice:
     case DataSpace::HipDeviceFine:
+    case DataSpace::SyclPinned:
+    case DataSpace::SyclManaged:
       return dataSpace;
 
     case DataSpace::OmpTarget:
@@ -684,6 +750,9 @@ DataSpace hostAccessibleDataSpace(DataSpace dataSpace)
 
     case DataSpace::CudaDevice:
       return DataSpace::CudaPinned;
+
+    case DataSpace::SyclDevice:
+      return DataSpace::SyclPinned;
 
     default:
     {

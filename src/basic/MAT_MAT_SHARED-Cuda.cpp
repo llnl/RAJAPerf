@@ -50,7 +50,9 @@ __global__ void mat_mat_shared(Index_type N, Real_ptr C, Real_ptr A,
 template < size_t block_size >
 void MAT_MAT_SHARED::runCudaVariantImpl(VariantID vid)
 {
-  constexpr Index_type tile_size = gpu_block_size::sqrt(block_size);
+  setBlockSize(block_size);
+
+  constexpr Index_type tile_size = integer::sqrt(block_size);
   static_assert(tile_size*tile_size == block_size, "Invalid block_size");
 
   const Index_type run_reps = getRunReps();
@@ -71,20 +73,25 @@ void MAT_MAT_SHARED::runCudaVariantImpl(VariantID vid)
   if (vid == Base_CUDA) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("MAT_MAT_SHARED_1");
       RPlaunchCudaKernel( (mat_mat_shared<tile_size>),
                           gridDim, blockDim,
                           shmem, res.get_stream(),
                           N, C, A, B );
+      RP_CALI_SUBKERNEL_END("MAT_MAT_SHARED_1");
     }
     stopTimer();
 
   } else if (vid == Lambda_CUDA) {
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("MAT_MAT_SHARED_1");
       auto mat_mat_shared_lambda = [=] __device__() {
 
         auto outer_y = [&](Index_type by) {
@@ -180,6 +187,7 @@ void MAT_MAT_SHARED::runCudaVariantImpl(VariantID vid)
                           gridDim, blockDim,
                           shmem, res.get_stream(),
                           mat_mat_shared_lambda ); 
+      RP_CALI_SUBKERNEL_END("MAT_MAT_SHARED_1");
     }
     stopTimer();
 
@@ -198,8 +206,10 @@ void MAT_MAT_SHARED::runCudaVariantImpl(VariantID vid)
     using threads_y = RAJA::LoopPolicy<RAJA::cuda_thread_size_y_direct<tile_size>>;
 
     startTimer();
-    for (RepIndex_type irep = 0; irep < run_reps; ++irep) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
+      RP_CALI_SUBKERNEL_BEGIN("MAT_MAT_SHARED_1");
       RAJA::launch<launch_policy>( res,
         RAJA::LaunchParams(RAJA::Teams(Nx, Ny),
                          RAJA::Threads(tile_size, tile_size)),
@@ -268,6 +278,7 @@ void MAT_MAT_SHARED::runCudaVariantImpl(VariantID vid)
 
         }   // outer lambda (ctx)
       );  // RAJA::launch
+      RP_CALI_SUBKERNEL_END("MAT_MAT_SHARED_1");
 
     }  // loop over kernel reps
     stopTimer();
@@ -278,7 +289,7 @@ void MAT_MAT_SHARED::runCudaVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(MAT_MAT_SHARED, Cuda)
+RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(MAT_MAT_SHARED, Cuda, Base_CUDA, Lambda_CUDA, RAJA_CUDA)
 
 } // end namespace basic
 } // end namespace rajaperf
