@@ -162,6 +162,7 @@ public:
 
   void runSeqVariant(VariantID vid);
   void runOpenMPVariant(VariantID vid);
+  void runOpenMPVariantSumFact(VariantID vid);
 
   template <size_t block_size, size_t tune_idx>
   void runCudaVariantImpl(VariantID vid);
