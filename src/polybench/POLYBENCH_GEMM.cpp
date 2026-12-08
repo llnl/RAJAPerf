@@ -24,7 +24,7 @@ POLYBENCH_GEMM::POLYBENCH_GEMM(const RunParams& params)
 {
   m_ni_default = 1000;
   m_nj_default = 1000;
-  m_nk_default = 1200;
+  m_nk_ratio = params.getPolybenchGemmInnerDimRatio();
   setDefaultProblemSize( m_ni_default * m_nj_default );
   setDefaultReps(4);
 
@@ -51,7 +51,7 @@ void POLYBENCH_GEMM::setSize(Index_type target_size, Index_type target_reps)
 {
   m_ni = std::sqrt( target_size ) + std::sqrt(2)-1;
   m_nj = m_ni;
-  m_nk = Index_type(double(m_nk_default)/m_ni_default*m_ni);
+  m_nk = Index_type(m_nk_ratio * m_ni);
 
   setActualProblemSize( m_ni * m_nj );
   setRunReps( target_reps );
