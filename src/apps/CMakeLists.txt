@@ -49,6 +49,24 @@ blt_add_library(
           FEMSWEEP-Hip.cpp
           FEMSWEEP-Seq.cpp
           FEMSWEEP-OMP.cpp
+          FORCE3DPA.cpp
+          FORCE3DPA-Seq.cpp
+          FORCE3DPA-Hip.cpp
+          QUPDATE3D.cpp
+          QUPDATE3D-Seq.cpp
+          QUPDATE3D-Hip.cpp
+          QINTERP3D.cpp
+          QINTERP3D-Seq.cpp
+          QINTERP3D-Hip.cpp
+          SWEEPSUBDOMAIN.cpp
+          SWEEPSUBDOMAIN-Seq.cpp
+          SWEEPSUBDOMAIN-Hip.cpp
+          SCATTERING.cpp
+          SCATTERING-Seq.cpp
+          SCATTERING-Hip.cpp
+          RESTRICTIONTRANSPOSE.cpp
+          RESTRICTIONTRANSPOSE-Seq.cpp
+          RESTRICTIONTRANSPOSE-Hip.cpp
           FIR.cpp
           FIR-Seq.cpp
           FIR-Hip.cpp
