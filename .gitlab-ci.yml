@@ -40,6 +40,9 @@ variables:
   GIT_SUBMODULE_STRATEGY: recursive
   GIT_SUBMODULE_UPDATE_FLAGS: --jobs 4
 
+# This sha fixes the version of RAJA used in gitlab CI by RAJAPerf
+  RAJA_REFERENCE: "4ab5531a0265a25c83da3d6f09ed2127234b7e7f"
+
 # SHARED_CI CONFIGURATION
 # Required information about GitHub repository
   GITHUB_PROJECT_NAME: "RAJAPerf"
