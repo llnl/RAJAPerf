@@ -118,9 +118,6 @@ constexpr RAJA::Index_type Q1D = 5;
 
 #define MASS3DEA_3 s_D[k1][k2][k3] = MEA_D(k1, k2, k3, e);
 
-// The j loops are kept rolled: fully unrolling all six loops (which the
-// compiler does when the thread loop bounds are compile-time constants)
-// produces >12k instructions and spills hundreds of VGPRs to scratch.
 #define MASS3DEA_4                                                             \
   RAJA_UNROLL_COUNT(1)                                                         \
   for (Index_type j1 = 0; j1 < mea::D1D; ++j1) {                               \
