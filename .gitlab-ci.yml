@@ -41,7 +41,7 @@ variables:
   GIT_SUBMODULE_UPDATE_FLAGS: --jobs 4
 
 # This sha fixes the version of RAJA used in gitlab CI by RAJAPerf
-  RAJA_REFERENCE: "4ab5531a0265a25c83da3d6f09ed2127234b7e7f"
+  RAJA_REFERENCE: "6a4a07059f097796fdb01b6a9d537ca4a7a452c7"
 
 # SHARED_CI CONFIGURATION
 # Required information about GitHub repository
