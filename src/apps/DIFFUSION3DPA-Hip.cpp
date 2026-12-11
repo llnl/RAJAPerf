@@ -23,91 +23,111 @@
 namespace rajaperf {
 namespace apps {
 
+#define DIFFUSION3DPA_GPU_KERNEL_BODY(LOOP)                                    \
+                                                                               \
+  const Index_type e = blockIdx.x;                                             \
+                                                                               \
+  DIFFUSION3DPA_0_GPU;                                                         \
+                                                                               \
+  LOOP(dz, z, diff::D1D, diff::Q1D) {                                          \
+    LOOP(dy, y, diff::D1D, diff::Q1D) {                                        \
+      LOOP(dx, x, diff::D1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_1;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+                                                                               \
+  if (threadIdx.z == 0) {                                                      \
+    LOOP(dy, y, diff::D1D, diff::Q1D) {                                        \
+      LOOP(qx, x, diff::Q1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_2;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+  LOOP(dz, z, diff::D1D, diff::Q1D) {                                          \
+    LOOP(dy, y, diff::D1D, diff::Q1D) {                                        \
+      LOOP(qx, x, diff::Q1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_3;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+  LOOP(dz, z, diff::D1D, diff::Q1D) {                                          \
+    LOOP(qy, y, diff::Q1D, diff::Q1D) {                                        \
+      LOOP(qx, x, diff::Q1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_4;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+  LOOP(qz, z, diff::Q1D, diff::Q1D) {                                          \
+    LOOP(qy, y, diff::Q1D, diff::Q1D) {                                        \
+      LOOP(qx, x, diff::Q1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_5;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+  if (threadIdx.z == 0) {                                                      \
+    LOOP(dy, y, diff::D1D, diff::Q1D) {                                        \
+      LOOP(qx, x, diff::Q1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_6;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+  LOOP(qz, z, diff::Q1D, diff::Q1D) {                                          \
+    LOOP(qy, y, diff::Q1D, diff::Q1D) {                                        \
+      LOOP(dx, x, diff::D1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_7;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+  LOOP(qz, z, diff::Q1D, diff::Q1D) {                                          \
+    LOOP(dy, y, diff::D1D, diff::Q1D) {                                        \
+      LOOP(dx, x, diff::D1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_8;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+  LOOP(dz, z, diff::D1D, diff::Q1D) {                                          \
+    LOOP(dy, y, diff::D1D, diff::Q1D) {                                        \
+      LOOP(dx, x, diff::D1D, diff::Q1D) {                                      \
+        DIFFUSION3DPA_9;                                                       \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+                                                                               \
+
 template < size_t block_size >
   __launch_bounds__(block_size)
-__global__ void Diffusion3DPA(const Real_ptr Basis,
+__global__ void Diffusion3DPARuntimeStride(const Real_ptr Basis,
                               const Real_ptr dBasis, const Real_ptr D,
                               const Real_ptr X, Real_ptr Y, bool symmetric) {
-
-  const Index_type e = blockIdx.x;
-
-  DIFFUSION3DPA_0_GPU;
-
-  GPU_FOREACH_THREAD_DIRECT(dz, z, diff::D1D) {
-    GPU_FOREACH_THREAD_DIRECT(dy, y, diff::D1D) {
-      GPU_FOREACH_THREAD_DIRECT(dx, x, diff::D1D) {
-        DIFFUSION3DPA_1;
-      }
-    }
-  }
-
-  if (threadIdx.z == 0) {
-    GPU_FOREACH_THREAD_DIRECT(dy, y, diff::D1D) {
-      GPU_FOREACH_THREAD_DIRECT(qx, x, diff::Q1D) {
-        DIFFUSION3DPA_2;
-      }
-    }
-  }
-  __syncthreads();
-  GPU_FOREACH_THREAD_DIRECT(dz, z, diff::D1D) {
-    GPU_FOREACH_THREAD_DIRECT(dy, y, diff::D1D) {
-      GPU_FOREACH_THREAD_DIRECT(qx, x, diff::Q1D) {
-        DIFFUSION3DPA_3;
-      }
-    }
-  }
-  __syncthreads();
-  GPU_FOREACH_THREAD_DIRECT(dz, z, diff::D1D) {
-    GPU_FOREACH_THREAD_DIRECT(qy, y, diff::Q1D) {
-      GPU_FOREACH_THREAD_DIRECT(qx, x, diff::Q1D) {
-        DIFFUSION3DPA_4;
-      }
-    }
-  }
-  __syncthreads();
-  GPU_FOREACH_THREAD_DIRECT(qz, z, diff::Q1D) {
-    GPU_FOREACH_THREAD_DIRECT(qy, y, diff::Q1D) {
-      GPU_FOREACH_THREAD_DIRECT(qx, x, diff::Q1D) {
-        DIFFUSION3DPA_5;
-      }
-    }
-  }
-  __syncthreads();
-  if (threadIdx.z == 0) {
-    GPU_FOREACH_THREAD_DIRECT(dy, y, diff::D1D) {
-      GPU_FOREACH_THREAD_DIRECT(qx, x, diff::Q1D) {
-        DIFFUSION3DPA_6;
-      }
-    }
-  }
-  __syncthreads();
-  GPU_FOREACH_THREAD_DIRECT(qz, z, diff::Q1D) {
-    GPU_FOREACH_THREAD_DIRECT(qy, y, diff::Q1D) {
-      GPU_FOREACH_THREAD_DIRECT(dx, x, diff::D1D) {
-        DIFFUSION3DPA_7;
-      }
-    }
-  }
-  __syncthreads();
-  GPU_FOREACH_THREAD_DIRECT(qz, z, diff::Q1D) {
-    GPU_FOREACH_THREAD_DIRECT(dy, y, diff::D1D) {
-      GPU_FOREACH_THREAD_DIRECT(dx, x, diff::D1D) {
-        DIFFUSION3DPA_8;
-      }
-    }
-  }
-  __syncthreads();
-  GPU_FOREACH_THREAD_DIRECT(dz, z, diff::D1D) {
-    GPU_FOREACH_THREAD_DIRECT(dy, y, diff::D1D) {
-      GPU_FOREACH_THREAD_DIRECT(dx, x, diff::D1D) {
-        DIFFUSION3DPA_9;
-      }
-    }
-  }
-
+  DIFFUSION3DPA_GPU_KERNEL_BODY(GPU_THREAD_LOOP_RUNTIME)
 }
 
 template < size_t block_size >
+  __launch_bounds__(block_size)
+__global__ void Diffusion3DPACompileTimeStride(const Real_ptr Basis,
+                              const Real_ptr dBasis, const Real_ptr D,
+                              const Real_ptr X, Real_ptr Y, bool symmetric) {
+  DIFFUSION3DPA_GPU_KERNEL_BODY(GPU_THREAD_LOOP_COMPILE_TIME)
+}
+
+template < size_t block_size >
+  __launch_bounds__(block_size)
+__global__ void Diffusion3DPADirect(const Real_ptr Basis,
+                              const Real_ptr dBasis, const Real_ptr D,
+                              const Real_ptr X, Real_ptr Y, bool symmetric) {
+  DIFFUSION3DPA_GPU_KERNEL_BODY(GPU_THREAD_LOOP_DIRECT)
+}
+
+
+template < size_t block_size, size_t tune_idx >
 void DIFFUSION3DPA::runHipVariantImpl(VariantID vid) {
   setBlockSize(block_size);
 
@@ -121,21 +141,33 @@ void DIFFUSION3DPA::runHipVariantImpl(VariantID vid) {
 
   case Base_HIP: {
 
-    startTimer();
-    // Loop counter increment uses macro to quiet C++20 compiler warning
-    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+    // Base_HIP defines tunings 0-2 only; 3 (cached_block_stride_loop) is RAJA-only
+    if constexpr (tune_idx <= 2) {
 
-      RP_CALI_SUBKERNEL_BEGIN("DIFFUSION3DPA_1");
-      dim3 nthreads_per_block(diff::Q1D, diff::Q1D, diff::Q1D);
-      constexpr size_t shmem = 0;
+      auto base_kernel = [] {
+        if constexpr (tune_idx == 0) { return Diffusion3DPARuntimeStride<block_size>; }
+        else if constexpr (tune_idx == 1) { return Diffusion3DPACompileTimeStride<block_size>; }
+        else { return Diffusion3DPADirect<block_size>; }
+      }();
 
-      RPlaunchHipKernel( (Diffusion3DPA<block_size>),
-                         NE, nthreads_per_block,
-                         shmem, res.get_stream(),
-                         Basis, dBasis, D, X, Y, symmetric );
-      RP_CALI_SUBKERNEL_END("DIFFUSION3DPA_1");
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("DIFFUSION3DPA_1");
+        dim3 nthreads_per_block(diff::Q1D, diff::Q1D, diff::Q1D);
+        constexpr size_t shmem = 0;
+
+        RPlaunchHipKernel( (base_kernel),
+                           NE, nthreads_per_block,
+                           shmem, res.get_stream(),
+                           Basis, dBasis, D, X, Y, symmetric );
+        RP_CALI_SUBKERNEL_END("DIFFUSION3DPA_1");
+      }
+      stopTimer();
+
+
     }
-    stopTimer();
 
     break;
   }
@@ -150,14 +182,29 @@ void DIFFUSION3DPA::runHipVariantImpl(VariantID vid) {
     using outer_x =
         RAJA::LoopPolicy<RAJA::hip_block_x_direct>;
 
-    using inner_x =
-        RAJA::LoopPolicy<RAJA::hip_thread_size_x_direct<diff::Q1D>>;
+    // tune_idx: 0 runtime_block_stride_loop, 1 compile_time_block_stride_loop,
+    //           2 direct, 3 cached_block_stride_loop
+    using inner_x = RAJA::LoopPolicy<
+        camp::at_v<camp::list<RAJA::hip_thread_x_loop,
+                              RAJA::hip_thread_size_x_loop<diff::Q1D>,
+                              RAJA::hip_thread_size_x_direct<diff::Q1D>,
+                              RAJA::hip_thread_x_loop>, tune_idx>>;
+    using inner_y = RAJA::LoopPolicy<
+        camp::at_v<camp::list<RAJA::hip_thread_y_loop,
+                              RAJA::hip_thread_size_y_loop<diff::Q1D>,
+                              RAJA::hip_thread_size_y_direct<diff::Q1D>,
+                              RAJA::hip_thread_y_loop>, tune_idx>>;
+    using inner_z = RAJA::LoopPolicy<
+        camp::at_v<camp::list<RAJA::hip_thread_z_loop,
+                              RAJA::hip_thread_size_z_loop<diff::Q1D>,
+                              RAJA::hip_thread_size_z_direct<diff::Q1D>,
+                              RAJA::hip_thread_z_loop>, tune_idx>>;
 
-    using inner_y =
-        RAJA::LoopPolicy<RAJA::hip_thread_size_y_direct<diff::Q1D>>;
-
-    using inner_z =
-        RAJA::LoopPolicy<RAJA::hip_thread_size_z_direct<diff::Q1D>>;
+    // threadIdx, blockDim, blockIdx, gridDim cached (blockDim only)
+    using launch_context = std::conditional_t<(tune_idx == 3),
+        RAJA::LaunchContextT<RAJA::HipLaunchContextIndicesAndDimsPolicy<
+            RAJA::HipIndicesAndDims<false, false, true, false>>>,
+        RAJA::LaunchContext>;
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
@@ -168,7 +215,7 @@ void DIFFUSION3DPA::runHipVariantImpl(VariantID vid) {
       RAJA::launch<launch_policy>( res,
           RAJA::LaunchParams(RAJA::Teams(NE),
                            RAJA::Threads(diff::Q1D, diff::Q1D, diff::Q1D)),
-          [=] RAJA_HOST_DEVICE(RAJA::LaunchContext ctx) {
+          [=] RAJA_HOST_DEVICE(launch_context ctx) {
 
           RAJA::loop<outer_x>(ctx, RAJA::RangeSegment(0, NE),
             [&](Index_type e) {
@@ -358,7 +405,26 @@ void DIFFUSION3DPA::runHipVariantImpl(VariantID vid) {
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(DIFFUSION3DPA, Hip, Base_HIP, RAJA_HIP)
+void DIFFUSION3DPA::defineHipVariantTunings()
+{
+  for (VariantID vid : {Base_HIP, RAJA_HIP}) {
+    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
+      if (run_params.numValidGPUBlockSize() == 0u ||
+          run_params.validGPUBlockSize(block_size)) {
+        addVariantTuning<&DIFFUSION3DPA::runHipVariantImpl<block_size, 0>>(
+            vid, "runtime_block_stride_loop_" + std::to_string(block_size));
+        addVariantTuning<&DIFFUSION3DPA::runHipVariantImpl<block_size, 1>>(
+            vid, "compile_time_block_stride_loop_" + std::to_string(block_size));
+        addVariantTuning<&DIFFUSION3DPA::runHipVariantImpl<block_size, 2>>(
+            vid, "direct_" + std::to_string(block_size));
+        if (vid == RAJA_HIP) {
+          addVariantTuning<&DIFFUSION3DPA::runHipVariantImpl<block_size, 3>>(
+              vid, "cached_block_stride_loop_" + std::to_string(block_size));
+        }
+      }
+    });
+  }
+}
 
 } // end namespace apps
 } // end namespace rajaperf

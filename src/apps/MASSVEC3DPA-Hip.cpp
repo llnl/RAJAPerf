@@ -109,6 +109,27 @@ __launch_bounds__(block_size) __global__ void MassVec3DPALoop(const Real_ptr B,
 
 }
 
+// Compile-time stride: GPU_SHARED_LOOP_*_INC with the block extent mvpa::Q1D
+#define MASSVEC3DPA_SHARED_LOOP_2D_CT(tx, ty, Nx, Ny)                         \
+  GPU_SHARED_LOOP_2D_INC(tx, ty, Nx, Ny, mvpa::Q1D)
+#define MASSVEC3DPA_SHARED_LOOP_3D_CT(tx, ty, tz, Nx, Ny, Nz)                 \
+  GPU_SHARED_LOOP_3D_INC(tx, ty, tz, Nx, Ny, Nz, mvpa::Q1D)
+
+template <size_t block_size>
+__launch_bounds__(block_size) __global__ void MassVec3DPACompileTimeLoop(const Real_ptr B,
+                                                                         const Real_ptr D,
+                                                                         const Real_ptr X,
+                                                                         Real_ptr Y)
+{
+
+  const Index_type e = blockIdx.x;
+
+  MASSVEC3DPA_0_GPU;
+
+  MASSVEC3DPA_GPU_KERNEL_BODY(MASSVEC3DPA_SHARED_LOOP_2D_CT, MASSVEC3DPA_SHARED_LOOP_3D_CT);
+
+}
+
 #define MASSVEC3DPA_HIP_RAJA_LAUNCH                                            \
   {                                                                            \
     /* clang-format off */                                                     \
@@ -308,6 +329,21 @@ void MASSVEC3DPA::runHipVariantImpl(VariantID vid)
         RP_CALI_SUBKERNEL_END("MASSVEC3DPA_1");
       }
       stopTimer();
+    } else if constexpr (tune_idx == 3) {
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("MASSVEC3DPA_1");
+        dim3 nthreads_per_block(mvpa::Q1D, mvpa::Q1D, mvpa::Q1D);
+        constexpr size_t shmem = 0;
+
+        RPlaunchHipKernel((MassVec3DPACompileTimeLoop<block_size>), NE, nthreads_per_block,
+                          shmem, res.get_stream(), B, D, X, Y);
+        RP_CALI_SUBKERNEL_END("MASSVEC3DPA_1");
+      }
+      stopTimer();
     }
 
     break;
@@ -353,11 +389,11 @@ void MASSVEC3DPA::runHipVariantImpl(VariantID vid)
 
       using outer_x = RAJA::LoopPolicy<RAJA::hip_block_x_direct>;
 
-      using inner_x = RAJA::LoopPolicy<RAJA::hip_thread_x_direct>;
+      using inner_x = RAJA::LoopPolicy<RAJA::hip_thread_size_x_direct<mvpa::Q1D>>;
 
-      using inner_y = RAJA::LoopPolicy<RAJA::hip_thread_y_direct>;
+      using inner_y = RAJA::LoopPolicy<RAJA::hip_thread_size_y_direct<mvpa::Q1D>>;
 
-      using inner_z = RAJA::LoopPolicy<RAJA::hip_thread_z_direct>;
+      using inner_z = RAJA::LoopPolicy<RAJA::hip_thread_size_z_direct<mvpa::Q1D>>;
 
       using launch_context = RAJA::LaunchContext;
 
@@ -405,6 +441,34 @@ void MASSVEC3DPA::runHipVariantImpl(VariantID vid)
       } // loop over kernel reps
       stopTimer();
     }
+    if constexpr (tune_idx == 3) {
+
+      constexpr bool async = true;
+
+      using launch_policy = RAJA::LaunchPolicy<
+      RAJA::hip_launch_t<async, mvpa::Q1D * mvpa::Q1D * mvpa::Q1D>>;
+
+      using outer_x = RAJA::LoopPolicy<RAJA::hip_block_x_direct>;
+
+      using inner_x = RAJA::LoopPolicy<RAJA::hip_thread_size_x_loop<mvpa::Q1D>>;
+
+      using inner_y = RAJA::LoopPolicy<RAJA::hip_thread_size_y_loop<mvpa::Q1D>>;
+
+      using inner_z = RAJA::LoopPolicy<RAJA::hip_thread_size_z_loop<mvpa::Q1D>>;
+
+      using launch_context = RAJA::LaunchContext;
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("MASSVEC3DPA_1");
+        MASSVEC3DPA_HIP_RAJA_LAUNCH;
+        RP_CALI_SUBKERNEL_END("MASSVEC3DPA_1");
+
+      } // loop over kernel reps
+      stopTimer();
+    }
 
     break;
   }
@@ -420,6 +484,8 @@ void MASSVEC3DPA::runHipVariantImpl(VariantID vid)
 
 #undef MASSVEC3DPA_HIP_RAJA_LAUNCH
 #undef MASSVEC3DPA_GPU_KERNEL_BODY
+#undef MASSVEC3DPA_SHARED_LOOP_2D_CT
+#undef MASSVEC3DPA_SHARED_LOOP_3D_CT
 
 
 void MASSVEC3DPA::defineHipVariantTunings()
@@ -440,6 +506,9 @@ void MASSVEC3DPA::defineHipVariantTunings()
           addVariantTuning<&MASSVEC3DPA::runHipVariantImpl<block_size, 1>>(
               vid, "direct_" + std::to_string(block_size));
 
+          addVariantTuning<&MASSVEC3DPA::runHipVariantImpl<block_size, 3>>(
+              vid, "compile_time_block_stride_loop_" + std::to_string(block_size));
+
         }
 
         if (vid == RAJA_HIP) {
@@ -452,6 +521,9 @@ void MASSVEC3DPA::defineHipVariantTunings()
 
           addVariantTuning<&MASSVEC3DPA::runHipVariantImpl<block_size, 2>>(
               vid, "cached_block_stride_loop_" + std::to_string(block_size));
+
+          addVariantTuning<&MASSVEC3DPA::runHipVariantImpl<block_size, 3>>(
+              vid, "compile_time_block_stride_loop_" + std::to_string(block_size));
 
         }
 
