@@ -20,114 +20,134 @@
 namespace rajaperf {
 namespace apps {
 
+#define CONVECTION3DPA_GPU_KERNEL_BODY(LOOP)                                   \
+                                                                               \
+  const Index_type e = blockIdx.x;                                             \
+                                                                               \
+  CONVECTION3DPA_0_GPU;                                                        \
+                                                                               \
+  LOOP(dz, z, conv::D1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(dy, y, conv::D1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(dx, x, conv::D1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_1;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+                                                                               \
+  LOOP(dz, z, conv::D1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(dy, y, conv::D1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(qx, x, conv::Q1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_2;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+                                                                               \
+  LOOP(dz, z, conv::D1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(qx, x, conv::Q1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(qy, y, conv::Q1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_3;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+                                                                               \
+  LOOP(qx, x, conv::Q1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(qy, y, conv::Q1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(qz, z, conv::Q1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_4;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+                                                                               \
+  LOOP(qz, z, conv::Q1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(qy, y, conv::Q1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(qx, x, conv::Q1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_5;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+                                                                               \
+  LOOP(qx, x, conv::Q1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(qy, y, conv::Q1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(dz, z, conv::D1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_6;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+                                                                               \
+  LOOP(dz, z, conv::D1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(qx, x, conv::Q1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(dy, y, conv::D1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_7;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+  __syncthreads();                                                             \
+                                                                               \
+  LOOP(dz, z, conv::D1D, conv::Q1D)                                            \
+  {                                                                            \
+    LOOP(dy, y, conv::D1D, conv::Q1D)                                          \
+    {                                                                          \
+      LOOP(dx, x, conv::D1D, conv::Q1D)                                        \
+      {                                                                        \
+        CONVECTION3DPA_8;                                                      \
+      }                                                                        \
+    }                                                                          \
+  }                                                                            \
+                                                                               \
+
 template < size_t block_size >
-__launch_bounds__(block_size)
-__global__ void Convection3DPA(const Real_ptr Basis, const Real_ptr tBasis,
-                               const Real_ptr dBasis, const Real_ptr D,
-                               const Real_ptr X, Real_ptr Y) {
-
-  const Index_type e = blockIdx.x;
-
-  CONVECTION3DPA_0_GPU;
-
-  GPU_FOREACH_THREAD_INC(dz, z, conv::D1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(dy, y, conv::D1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(dx, x, conv::D1D, conv::Q1D)
-      {
-        CONVECTION3DPA_1;
-      }
-    }
-  }
-  __syncthreads();
-
-  GPU_FOREACH_THREAD_INC(dz, z, conv::D1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(dy, y, conv::D1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(qx, x, conv::Q1D, conv::Q1D)
-      {
-        CONVECTION3DPA_2;
-      }
-    }
-  }
-  __syncthreads();
-
-  GPU_FOREACH_THREAD_INC(dz, z, conv::D1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(qx, x, conv::Q1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(qy, y, conv::Q1D, conv::Q1D)
-      {
-        CONVECTION3DPA_3;
-      }
-    }
-  }
-  __syncthreads();
-
-  GPU_FOREACH_THREAD_INC(qx, x, conv::Q1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(qy, y, conv::Q1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(qz, z, conv::Q1D, conv::Q1D)
-      {
-        CONVECTION3DPA_4;
-      }
-    }
-  }
-  __syncthreads();
-
-  GPU_FOREACH_THREAD_INC(qz, z, conv::Q1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(qy, y, conv::Q1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(qx, x, conv::Q1D, conv::Q1D)
-      {
-        CONVECTION3DPA_5;
-      }
-    }
-  }
-  __syncthreads();
-
-  GPU_FOREACH_THREAD_INC(qx, x, conv::Q1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(qy, y, conv::Q1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(dz, z, conv::D1D, conv::Q1D)
-      {
-        CONVECTION3DPA_6;
-      }
-    }
-  }
-  __syncthreads();
-
-  GPU_FOREACH_THREAD_INC(dz, z, conv::D1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(qx, x, conv::Q1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(dy, y, conv::D1D, conv::Q1D)
-      {
-        CONVECTION3DPA_7;
-      }
-    }
-  }
-  __syncthreads();
-
-  GPU_FOREACH_THREAD_INC(dz, z, conv::D1D, conv::Q1D)
-  {
-    GPU_FOREACH_THREAD_INC(dy, y, conv::D1D, conv::Q1D)
-    {
-      GPU_FOREACH_THREAD_INC(dx, x, conv::D1D, conv::Q1D)
-      {
-        CONVECTION3DPA_8;
-      }
-    }
-  }
-
+  __launch_bounds__(block_size)
+__global__ void Convection3DPARuntimeStride(const Real_ptr Basis, const Real_ptr tBasis,
+                              const Real_ptr dBasis, const Real_ptr D,
+                              const Real_ptr X, Real_ptr Y) {
+  CONVECTION3DPA_GPU_KERNEL_BODY(GPU_THREAD_LOOP_RUNTIME)
 }
 
 template < size_t block_size >
+  __launch_bounds__(block_size)
+__global__ void Convection3DPACompileTimeStride(const Real_ptr Basis, const Real_ptr tBasis,
+                              const Real_ptr dBasis, const Real_ptr D,
+                              const Real_ptr X, Real_ptr Y) {
+  CONVECTION3DPA_GPU_KERNEL_BODY(GPU_THREAD_LOOP_COMPILE_TIME)
+}
+
+template < size_t block_size >
+  __launch_bounds__(block_size)
+__global__ void Convection3DPADirect(const Real_ptr Basis, const Real_ptr tBasis,
+                              const Real_ptr dBasis, const Real_ptr D,
+                              const Real_ptr X, Real_ptr Y) {
+  CONVECTION3DPA_GPU_KERNEL_BODY(GPU_THREAD_LOOP_DIRECT)
+}
+
+
+template < size_t block_size, size_t tune_idx >
 void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
   setBlockSize(block_size);
 
@@ -141,21 +161,33 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
 
   case Base_CUDA: {
 
-    startTimer();
-    // Loop counter increment uses macro to quiet C++20 compiler warning
-    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+    // Base_CUDA defines tunings 0-2 only; 3 (cached_block_stride_loop) is RAJA-only
+    if constexpr (tune_idx <= 2) {
 
-      RP_CALI_SUBKERNEL_BEGIN("CONVECTION3DPA_1");
-      dim3 nthreads_per_block(conv::Q1D, conv::Q1D, conv::Q1D);
-      constexpr size_t shmem = 0;
+      auto base_kernel = [] {
+        if constexpr (tune_idx == 0) { return Convection3DPARuntimeStride<block_size>; }
+        else if constexpr (tune_idx == 1) { return Convection3DPACompileTimeStride<block_size>; }
+        else { return Convection3DPADirect<block_size>; }
+      }();
 
-      RPlaunchCudaKernel( (Convection3DPA<block_size>),
-                          NE, nthreads_per_block,
-                          shmem, res.get_stream(),
-                          Basis, tBasis, dBasis, D, X, Y );
-      RP_CALI_SUBKERNEL_END("CONVECTION3DPA_1");
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("CONVECTION3DPA_1");
+        dim3 nthreads_per_block(conv::Q1D, conv::Q1D, conv::Q1D);
+        constexpr size_t shmem = 0;
+      
+        RPlaunchCudaKernel( (base_kernel),
+                           NE, nthreads_per_block,
+                           shmem, res.get_stream(),
+                           Basis, tBasis, dBasis, D, X, Y );      
+        RP_CALI_SUBKERNEL_END("CONVECTION3DPA_1");
+      }
+      stopTimer();
+
+
     }
-    stopTimer();
 
     break;
   }
@@ -170,14 +202,29 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
     using outer_x =
         RAJA::LoopPolicy<RAJA::cuda_block_x_direct>;
 
-    using inner_x =
-        RAJA::LoopPolicy<RAJA::cuda_thread_size_x_loop<conv::Q1D>>;
+    // tune_idx: 0 runtime_block_stride_loop, 1 compile_time_block_stride_loop,
+    //           2 direct, 3 cached_block_stride_loop
+    using inner_x = RAJA::LoopPolicy<
+        camp::at_v<camp::list<RAJA::cuda_thread_x_loop,
+                              RAJA::cuda_thread_size_x_loop<conv::Q1D>,
+                              RAJA::cuda_thread_size_x_direct<conv::Q1D>,
+                              RAJA::cuda_thread_x_loop>, tune_idx>>;
+    using inner_y = RAJA::LoopPolicy<
+        camp::at_v<camp::list<RAJA::cuda_thread_y_loop,
+                              RAJA::cuda_thread_size_y_loop<conv::Q1D>,
+                              RAJA::cuda_thread_size_y_direct<conv::Q1D>,
+                              RAJA::cuda_thread_y_loop>, tune_idx>>;
+    using inner_z = RAJA::LoopPolicy<
+        camp::at_v<camp::list<RAJA::cuda_thread_z_loop,
+                              RAJA::cuda_thread_size_z_loop<conv::Q1D>,
+                              RAJA::cuda_thread_size_z_direct<conv::Q1D>,
+                              RAJA::cuda_thread_z_loop>, tune_idx>>;
 
-    using inner_y =
-        RAJA::LoopPolicy<RAJA::cuda_thread_size_y_loop<conv::Q1D>>;
-
-    using inner_z =
-        RAJA::LoopPolicy<RAJA::cuda_thread_size_z_loop<conv::Q1D>>;
+    // threadIdx, blockDim, blockIdx, gridDim cached (blockDim only)
+    using launch_context = std::conditional_t<(tune_idx == 3),
+        RAJA::LaunchContextT<RAJA::CudaLaunchContextIndicesAndDimsPolicy<
+            RAJA::CudaIndicesAndDims<false, false, true, false>>>,
+        RAJA::LaunchContext>;
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
@@ -188,7 +235,7 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
       RAJA::launch<launch_policy>( res,
           RAJA::LaunchParams(RAJA::Teams(NE),
                            RAJA::Threads(conv::Q1D, conv::Q1D, conv::Q1D)),
-          [=] RAJA_HOST_DEVICE(RAJA::LaunchContext ctx) {
+          [=] RAJA_HOST_DEVICE(launch_context ctx) {
 
           RAJA::loop<outer_x>(ctx, RAJA::RangeSegment(0, NE),
             [&](Index_type e) {
@@ -229,7 +276,7 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
                 } // lambda (dz)
               );  //RAJA::loop<inner_z>
 
-             ctx.teamSync();
+            ctx.teamSync();
 
               RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, conv::D1D),
                 [&](Index_type dz) {
@@ -247,7 +294,7 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
                 } // lambda (dz)
               );  //RAJA::loop<inner_z>
 
-             ctx.teamSync();
+            ctx.teamSync();
 
               RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, conv::Q1D),
                 [&](Index_type qx) {
@@ -265,7 +312,7 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
                 } // lambda (qx)
               );  //RAJA::loop<inner_x>
 
-             ctx.teamSync();
+            ctx.teamSync();
 
               RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, conv::Q1D),
                 [&](Index_type qz) {
@@ -283,7 +330,7 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
                 } // lambda (qz)
               );  //RAJA::loop<inner_z>
 
-             ctx.teamSync();
+            ctx.teamSync();
 
               RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, conv::Q1D),
                 [&](Index_type qx) {
@@ -301,7 +348,7 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
                 } // lambda (qx)
               );  //RAJA::loop<inner_x>
 
-             ctx.teamSync();
+            ctx.teamSync();
 
               RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, conv::D1D),
                 [&](Index_type dz) {
@@ -360,7 +407,26 @@ void CONVECTION3DPA::runCudaVariantImpl(VariantID vid) {
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(CONVECTION3DPA, Cuda, Base_CUDA, RAJA_CUDA)
+void CONVECTION3DPA::defineCudaVariantTunings()
+{
+  for (VariantID vid : {Base_CUDA, RAJA_CUDA}) {
+    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
+      if (run_params.numValidGPUBlockSize() == 0u ||
+          run_params.validGPUBlockSize(block_size)) {
+        addVariantTuning<&CONVECTION3DPA::runCudaVariantImpl<block_size, 0>>(
+            vid, "runtime_block_stride_loop_" + std::to_string(block_size));
+        addVariantTuning<&CONVECTION3DPA::runCudaVariantImpl<block_size, 1>>(
+            vid, "compile_time_block_stride_loop_" + std::to_string(block_size));
+        addVariantTuning<&CONVECTION3DPA::runCudaVariantImpl<block_size, 2>>(
+            vid, "direct_" + std::to_string(block_size));
+        if (vid == RAJA_CUDA) {
+          addVariantTuning<&CONVECTION3DPA::runCudaVariantImpl<block_size, 3>>(
+              vid, "cached_block_stride_loop_" + std::to_string(block_size));
+        }
+      }
+    });
+  }
+}
 
 } // end namespace apps
 } // end namespace rajaperf
