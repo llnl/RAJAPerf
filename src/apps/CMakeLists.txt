@@ -109,6 +109,11 @@ blt_add_library(
           MASSVEC3DPA-Seq.cpp
           MASSVEC3DPA-OMP.cpp
           MASSVEC3DPA-Sycl.cpp
+          MASSVEC3DPA_FUSED.cpp
+          MASSVEC3DPA_FUSED-Cuda.cpp
+          MASSVEC3DPA_FUSED-Hip.cpp
+          MASSVEC3DPA_FUSED-Seq.cpp
+          MASSVEC3DPA_FUSED-OMP.cpp
           MATVEC_3D_STENCIL.cpp
           MATVEC_3D_STENCIL-Seq.cpp
           MATVEC_3D_STENCIL-Hip.cpp
