@@ -89,6 +89,7 @@
 #include "apps/DIFFUSION3DPA.hpp"
 #include "apps/EDGE3D.hpp"
 #include "apps/ENERGY.hpp"
+#include "apps/ENERGY_FUSED.hpp"
 #include "apps/FEMSWEEP.hpp"
 #include "apps/FIR.hpp"
 #include "apps/INTSC_HEXHEX.hpp"
@@ -250,6 +251,7 @@ static const std::string KernelNames [] =
   std::string("Apps_DIFFUSION3DPA"),
   std::string("Apps_EDGE3D"),
   std::string("Apps_ENERGY"),
+  std::string("Apps_ENERGY_FUSED"),
   std::string("Apps_FEMSWEEP"),
   std::string("Apps_FIR"),
   std::string("Apps_INTSC_HEXHEX"),
@@ -1183,6 +1185,10 @@ KernelBase* getKernelObject(KernelID kid,
     }
     case Apps_ENERGY : {
        kernel = new apps::ENERGY(run_params);
+       break;
+    }
+    case Apps_ENERGY_FUSED : {
+       kernel = new apps::ENERGY_FUSED(run_params);
        break;
     }
     case Apps_FEMSWEEP : {

@@ -43,6 +43,11 @@ blt_add_library(
           ENERGY-OMP.cpp
           ENERGY-OMPTarget.cpp
           ENERGY-Sycl.cpp
+          ENERGY_FUSED.cpp
+          ENERGY_FUSED-Seq.cpp
+          ENERGY_FUSED-Hip.cpp
+          ENERGY_FUSED-Cuda.cpp
+          ENERGY_FUSED-OMP.cpp
           FEMSWEEP.cpp
           FEMSWEEPMeshGen.cpp
           FEMSWEEP-Cuda.cpp
