@@ -11,6 +11,7 @@
 #include "AppsData.hpp"
 
 #include <iostream>
+#include <vector>
 
 namespace rajaperf
 {
@@ -191,6 +192,96 @@ void setMeshPositions_3d(Real_ptr x, Real_type dx,
 
         }
      }
+  }
+}
+
+void setQ2Basis1D(Real_ptr B, Real_ptr G)
+{
+  const Real_type q[4] = {0.0694318442029737, 0.330009478207572,
+                          0.669990521792428, 0.930568155797026};
+  for (Index_type k = 0; k < 4; ++k) {
+    const Real_type u = q[k];
+    B[k]     = 2.0 * (u - 0.5) * (u - 1.0);
+    B[k + 4] = -4.0 * u * (u - 1.0);
+    B[k + 8] = 2.0 * u * (u - 0.5);
+    G[k]     = 4.0 * u - 3.0;
+    G[k + 4] = 4.0 - 8.0 * u;
+    G[k + 8] = 4.0 * u - 1.0;
+  }
+}
+
+void setQ2ElementVector(Index_type NE, Real_ptr X)
+{
+  for (Index_type e = 0; e < NE; ++e) {
+    for (Index_type z = 0; z < 3; ++z) {
+      for (Index_type y = 0; y < 3; ++y) {
+        for (Index_type x = 0; x < 3; ++x) {
+          const Real_type u = 0.5 * x, v = 0.5 * y, w = 0.5 * z;
+          const Real_type scale = 1.0 + 0.001 * (e % 31);
+          const Index_type d = x + 3 * (y + 3 * z);
+          X[d + 27 * (0 + 3 * e)] = scale * (u + 0.03 * v + 0.02 * w + 0.04 * u * v);
+          X[d + 27 * (1 + 3 * e)] = scale * (v - 0.02 * u + 0.01 * w + 0.03 * v * w);
+          X[d + 27 * (2 + 3 * e)] = scale * (w + 0.01 * u - 0.03 * v + 0.02 * u * w);
+        }
+      }
+    }
+  }
+}
+
+namespace {
+
+void getQ2ElementGrid(Index_type NE, Index_type shape[3])
+{
+  shape[0] = shape[1] = shape[2] = 1;
+  auto smallest = [&]() -> Index_type& {
+    Index_type m = 0;
+    for (Index_type i = 1; i < 3; ++i) { if (shape[i] < shape[m]) { m = i; } }
+    return shape[m];
+  };
+  Index_type rest = NE;
+  for (Index_type factor = 2; factor <= rest / factor; ++factor) {
+    while (rest % factor == 0) {
+      smallest() *= factor;
+      rest /= factor;
+    }
+  }
+  if (rest > 1) { smallest() *= rest; }
+}
+
+} // end anonymous namespace
+
+Index_type getQ2RestrictionNumDofs(Index_type NE)
+{
+  Index_type shape[3];
+  getQ2ElementGrid(NE, shape);
+  return (2 * shape[0] + 1) * (2 * shape[1] + 1) * (2 * shape[2] + 1);
+}
+
+void setQ2RestrictionTopology(Index_type NE, Int_ptr offsets, Int_ptr indices)
+{
+  Index_type shape[3];
+  getQ2ElementGrid(NE, shape);
+  const Index_type gx = 2 * shape[0] + 1, gy = 2 * shape[1] + 1;
+  const Index_type ndofs = getQ2RestrictionNumDofs(NE);
+
+  auto global = [&](Index_type e, Index_type d) {
+    const Index_type ex = e % shape[0];
+    const Index_type ey = (e / shape[0]) % shape[1];
+    const Index_type ez = e / (shape[0] * shape[1]);
+    return (2 * ex + d % 3) + gx * ((2 * ey + (d / 3) % 3) + gy * (2 * ez + d / 9));
+  };
+
+  for (Index_type i = 0; i <= ndofs; ++i) { offsets[i] = 0; }
+  for (Index_type e = 0; e < NE; ++e) {
+    for (Index_type d = 0; d < 27; ++d) { ++offsets[global(e, d) + 1]; }
+  }
+  for (Index_type i = 1; i <= ndofs; ++i) { offsets[i] += offsets[i - 1]; }
+
+  std::vector<Int_type> next(offsets, offsets + ndofs + 1);
+  for (Index_type e = 0; e < NE; ++e) {
+    for (Index_type d = 0; d < 27; ++d) {
+      indices[next[global(e, d)]++] = static_cast<Int_type>(27 * e + d);
+    }
   }
 }
 

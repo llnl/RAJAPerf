@@ -1,35 +1,126 @@
-// Copyright (c) Lawrence Livermore National Security, LLC and RAJA Developers.
-// SPDX-License-Identifier: BSD-3-Clause
+//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
+// Copyright (c) Lawrence Livermore National Security, LLC and other
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
+//
+// SPDX-License-Identifier: (BSD-3-Clause)
+//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
+
 #include "RESTRICTIONTRANSPOSE.hpp"
+
+#include "RAJA/RAJA.hpp"
+
 #if defined(RAJA_ENABLE_HIP)
+
 #include "common/HipDataUtils.hpp"
-namespace rajaperf { namespace apps {
-template<bool ADD,bool byvdim> __launch_bounds__(256) __global__ void RestrictionTranspose3D(
- Index_type ne,Index_type n,const Int_type *offsets,const Int_type *indices,const Real_type *X,Real_type *Y) {
- Index_type i=blockIdx.x*256+threadIdx.x;
- if(i<n) restriction::apply<ADD,byvdim>(i,ne,n,offsets,indices,X,Y);
+
+#include <iostream>
+
+namespace rajaperf {
+namespace apps {
+
+template <size_t block_size, bool ADD, bool byvdim>
+__launch_bounds__(block_size)
+__global__ void RestrictionTranspose(Int_ptr offsets, Int_ptr indices,
+                                     Real_ptr X, Real_ptr Y,
+                                     Index_type ndofs, Index_type iend)
+{
+  Index_type i = blockIdx.x * block_size + threadIdx.x;
+  if (i < iend) {
+    RESTRICTIONTRANSPOSE_BODY;
+  }
 }
-template<bool ADD,bool byvdim> void RESTRICTIONTRANSPOSE::runHip(VariantID vid) {
- m_add=ADD;m_byvdim=byvdim;setBlockSize(256);
- const Index_type ne=m_NE,n=m_ndofs,reps=getRunReps();
- const Int_type *offsets=m_offsets,*indices=m_indices;const Real_type *X=m_X;Real_ptr Y=m_Y;auto res=getHipResource();
- startTimer();
- for(RepIndex_type rep=0;rep<reps;RP_REPCOUNTINC(rep)) {
-  RP_CALI_SUBKERNEL_BEGIN("RESTRICTIONTRANSPOSE_1");
-  if(vid==Base_HIP) RPlaunchHipKernel((RestrictionTranspose3D<ADD,byvdim>),RAJA_DIVIDE_CEILING_INT(n,256),256,0,res.get_stream(),ne,n,offsets,indices,X,Y);
-  else RAJA::forall<RAJA::hip_exec<256,true>>(res,RAJA::RangeSegment(0,n),
-   [=] __device__(Index_type i){restriction::apply<ADD,byvdim>(i,ne,n,offsets,indices,X,Y);});
-  RP_CALI_SUBKERNEL_END("RESTRICTIONTRANSPOSE_1");
- }
- stopTimer();
+
+template <bool ADD, bool byvdim>
+void RESTRICTIONTRANSPOSE::runHipVariantImpl(VariantID vid)
+{
+  constexpr size_t block_size = default_gpu_block_size;
+  setBlockSize(block_size);
+
+  const Index_type run_reps = getRunReps();
+  const Index_type ibegin = 0;
+  const Index_type iend = m_ndofs;
+
+  auto res{getHipResource()};
+
+  RESTRICTIONTRANSPOSE_DATA_SETUP;
+
+  if ( vid == Base_HIP ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("RESTRICTIONTRANSPOSE_1");
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
+      constexpr size_t shmem = 0;
+
+      RPlaunchHipKernel( (RestrictionTranspose<block_size, ADD, byvdim>),
+                         grid_size, block_size,
+                         shmem, res.get_stream(),
+                         offsets, indices, X, Y, ndofs, iend );
+      RP_CALI_SUBKERNEL_END("RESTRICTIONTRANSPOSE_1");
+
+    }
+    stopTimer();
+
+  } else if ( vid == Lambda_HIP ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("RESTRICTIONTRANSPOSE_1");
+      auto restrictiontranspose_lambda = [=] __device__ (Index_type i) {
+        RESTRICTIONTRANSPOSE_BODY;
+      };
+
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
+      constexpr size_t shmem = 0;
+
+      RPlaunchHipKernel( (lambda_hip_forall<block_size,
+                                            decltype(restrictiontranspose_lambda)>),
+                         grid_size, block_size,
+                         shmem, res.get_stream(),
+                         ibegin, iend, restrictiontranspose_lambda );
+      RP_CALI_SUBKERNEL_END("RESTRICTIONTRANSPOSE_1");
+
+    }
+    stopTimer();
+
+  } else if ( vid == RAJA_HIP ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("RESTRICTIONTRANSPOSE_1");
+      RAJA::forall< RAJA::hip_exec<block_size, true /*async*/> >( res,
+        RAJA::RangeSegment(ibegin, iend), [=] __device__ (Index_type i) {
+        RESTRICTIONTRANSPOSE_BODY;
+      });
+      RP_CALI_SUBKERNEL_END("RESTRICTIONTRANSPOSE_1");
+
+    }
+    stopTimer();
+
+  } else {
+     getCout() << "\n  RESTRICTIONTRANSPOSE : Unknown Hip variant id = " << vid << std::endl;
+  }
 }
-void RESTRICTIONTRANSPOSE::defineHipVariantTunings() {
- for(VariantID vid:{Base_HIP,RAJA_HIP}) {
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runHip<false,false>>(vid,"byNODES");
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runHip<false,true>>(vid,"byVDIM");
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runHip<true,false>>(vid,"add_byNODES");
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runHip<true,true>>(vid,"add_byVDIM");
- }
+
+void RESTRICTIONTRANSPOSE::defineHipVariantTunings()
+{
+  for (VariantID vid : {Base_HIP, Lambda_HIP, RAJA_HIP}) {
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runHipVariantImpl<false, false>>(vid, "byNODES");
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runHipVariantImpl<false, true>>(vid, "byVDIM");
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runHipVariantImpl<true, false>>(vid, "add_byNODES");
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runHipVariantImpl<true, true>>(vid, "add_byVDIM");
+  }
 }
-}}
-#endif
+
+} // end namespace apps
+} // end namespace rajaperf
+
+#endif  // RAJA_ENABLE_HIP

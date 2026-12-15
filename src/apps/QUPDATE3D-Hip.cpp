@@ -1,72 +1,186 @@
-// Copyright (c) Lawrence Livermore National Security, LLC and RAJA Developers.
-// SPDX-License-Identifier: BSD-3-Clause
+//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
+// Copyright (c) Lawrence Livermore National Security, LLC and other
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
+//
+// SPDX-License-Identifier: (BSD-3-Clause)
+//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
+
 #include "QUPDATE3D.hpp"
+
+#include "RAJA/RAJA.hpp"
+
 #if defined(RAJA_ENABLE_HIP)
+
 #include "common/HipDataUtils.hpp"
+
+#include <algorithm>
 #include <iostream>
-namespace rajaperf { namespace apps {
-constexpr size_t QUPDATE_BLOCK_SIZE=256;
-__launch_bounds__(QUPDATE_BLOCK_SIZE)
-__global__ void QUpdate3DPhysics(qupdate::Data d, Index_type n) {
-  const Index_type i=blockIdx.x*QUPDATE_BLOCK_SIZE+threadIdx.x;
-  if (i<n) d(i);
+#include <limits>
+
+namespace rajaperf {
+namespace apps {
+
+template < size_t block_size >
+__launch_bounds__(block_size)
+__global__ void QUpdate3DPhysics(Real_ptr gamma, Real_ptr weights, Real_ptr J,
+                                 Real_ptr rho0DetJ0w, Real_ptr energy,
+                                 Real_ptr grad_v, Real_ptr J0inv,
+                                 Real_ptr dt, Real_ptr stress,
+                                 bool use_viscosity, bool use_vorticity,
+                                 Real_type h0, Real_type h1order, Real_type cfl,
+                                 Index_type NE, Index_type iend)
+{
+  const Index_type i = blockIdx.x * block_size + threadIdx.x;
+  if (i < iend) {
+    QUPDATE3D_BODY;
+  }
 }
-__launch_bounds__(QUPDATE_BLOCK_SIZE)
-__global__ void QUpdate3DMinDt(const Real_type *dt, Index_type n, Real_ptr minimum) {
-  __shared__ Real_type values[QUPDATE_BLOCK_SIZE];
-  Real_type value=std::numeric_limits<Real_type>::infinity();
-  for (Index_type i=blockIdx.x*QUPDATE_BLOCK_SIZE+threadIdx.x;i<n;
-       i+=gridDim.x*QUPDATE_BLOCK_SIZE) value=fmin(value,dt[i]);
-  values[threadIdx.x]=value;
+
+template < size_t block_size >
+__launch_bounds__(block_size)
+__global__ void QUpdate3DMinDt(Real_ptr dt, Real_ptr dev_min_dt, Index_type iend)
+{
+  __shared__ Real_type values[block_size];
+  Real_type min_dt = std::numeric_limits<Real_type>::infinity();
+  for (Index_type i = blockIdx.x * block_size + threadIdx.x; i < iend;
+       i += gridDim.x * block_size) {
+    QUPDATE3D_MINDT_BODY_BASE;
+  }
+  values[threadIdx.x] = min_dt;
   __syncthreads();
-  for (int stride=QUPDATE_BLOCK_SIZE/2;stride>0;stride/=2) {
-    if (threadIdx.x<stride) values[threadIdx.x]=fmin(values[threadIdx.x],values[threadIdx.x+stride]);
+  for (int stride = block_size / 2; stride > 0; stride /= 2) {
+    if (threadIdx.x < stride) {
+      values[threadIdx.x] = fmin(values[threadIdx.x], values[threadIdx.x + stride]);
+    }
     __syncthreads();
   }
-  if (threadIdx.x==0) RAJA::atomicMin<RAJA::hip_atomic>(minimum,values[0]);
+  if (threadIdx.x == 0) {
+    RAJA::atomicMin<RAJA::hip_atomic>(dev_min_dt, values[0]);
+  }
 }
-void QUPDATE3D::runHipVariant(VariantID vid) {
-  setBlockSize(QUPDATE_BLOCK_SIZE);
-  const auto d=data();
-  const Real_type *dt=d.dt;
-  const Index_type n=getActualProblemSize(), reps=getRunReps();
-  auto res=getHipResource();
-  if (vid==Base_HIP) {
-    RAJAPERF_HIP_REDUCER_SETUP(Real_ptr, minimum, host_minimum, 1, 1);
+
+void QUPDATE3D::runHipVariant(VariantID vid)
+{
+  constexpr size_t block_size = default_gpu_block_size;
+  setBlockSize(block_size);
+
+  const Index_type run_reps = getRunReps();
+  const Index_type ibegin = 0;
+  const Index_type iend = getActualProblemSize();
+
+  auto res{getHipResource()};
+
+  QUPDATE3D_DATA_SETUP;
+
+  const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
+  const size_t min_dt_grid_size = std::min(size_t(1024), grid_size);
+  constexpr size_t shmem = 0;
+
+  if ( vid == Base_HIP ) {
+
+    RAJAPERF_HIP_REDUCER_SETUP(Real_ptr, dev_min_dt, host_min_dt, 1, 1);
+
     startTimer();
-    for (RepIndex_type rep=0;rep<reps;RP_REPCOUNTINC(rep)) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
       RP_CALI_SUBKERNEL_BEGIN("QUPDATE3D_Physics");
-      RPlaunchHipKernel(QUpdate3DPhysics,RAJA_DIVIDE_CEILING_INT(n,QUPDATE_BLOCK_SIZE),
-        QUPDATE_BLOCK_SIZE,0,res.get_stream(),d,n);
+      RPlaunchHipKernel( (QUpdate3DPhysics<block_size>),
+                         grid_size, block_size,
+                         shmem, res.get_stream(),
+                         gamma, weights, J, rho0DetJ0w, energy, grad_v, J0inv,
+                         dt, stress, use_viscosity, use_vorticity,
+                         h0, h1order, cfl, NE, iend );
       RP_CALI_SUBKERNEL_END("QUPDATE3D_Physics");
+
       RP_CALI_SUBKERNEL_BEGIN("QUPDATE3D_MinDt");
       RAJAPERF_HIP_REDUCER_INITIALIZE_VALUE(std::numeric_limits<Real_type>::infinity(),
-        minimum,host_minimum,1,1);
-      RPlaunchHipKernel(QUpdate3DMinDt,std::min(size_t(1024),size_t(RAJA_DIVIDE_CEILING_INT(n,QUPDATE_BLOCK_SIZE))),
-        QUPDATE_BLOCK_SIZE,0,res.get_stream(),dt,n,minimum);
-      RAJAPERF_HIP_REDUCER_COPY_BACK(minimum,host_minimum,1,1);
-      m_min_dt=host_minimum[0];
+                                          dev_min_dt, host_min_dt, 1, 1);
+      RPlaunchHipKernel( (QUpdate3DMinDt<block_size>),
+                         min_dt_grid_size, block_size,
+                         shmem, res.get_stream(),
+                         dt, dev_min_dt, iend );
+      RAJAPERF_HIP_REDUCER_COPY_BACK(dev_min_dt, host_min_dt, 1, 1);
+      m_min_dt = host_min_dt[0];
       RP_CALI_SUBKERNEL_END("QUPDATE3D_MinDt");
+
     }
     stopTimer();
-    RAJAPERF_HIP_REDUCER_TEARDOWN(minimum,host_minimum);
-  } else if (vid==RAJA_HIP) {
+
+    RAJAPERF_HIP_REDUCER_TEARDOWN(dev_min_dt, host_min_dt);
+
+  } else if ( vid == Lambda_HIP ) {
+
+    RAJAPERF_HIP_REDUCER_SETUP(Real_ptr, dev_min_dt, host_min_dt, 1, 1);
+
     startTimer();
-    for (RepIndex_type rep=0;rep<reps;RP_REPCOUNTINC(rep)) {
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
       RP_CALI_SUBKERNEL_BEGIN("QUPDATE3D_Physics");
-      RAJA::forall<RAJA::hip_exec<QUPDATE_BLOCK_SIZE,true>>(res,RAJA::RangeSegment(0,n),
-        [=] __device__(Index_type i){d(i);});
+      auto qupdate3d_lambda = [=] __device__ (Index_type i) {
+        QUPDATE3D_BODY;
+      };
+
+      RPlaunchHipKernel( (lambda_hip_forall<block_size,
+                                            decltype(qupdate3d_lambda)>),
+                         grid_size, block_size,
+                         shmem, res.get_stream(),
+                         ibegin, iend, qupdate3d_lambda );
       RP_CALI_SUBKERNEL_END("QUPDATE3D_Physics");
+
       RP_CALI_SUBKERNEL_BEGIN("QUPDATE3D_MinDt");
-      RAJA::ReduceMin<RAJA::hip_reduce,Real_type> minimum(std::numeric_limits<Real_type>::infinity());
-      RAJA::forall<RAJA::hip_exec<QUPDATE_BLOCK_SIZE,true>>(res,RAJA::RangeSegment(0,n),
-        [=] __device__(Index_type i){minimum.min(d.dt[i]);});
-      m_min_dt=minimum.get();
+      RAJAPERF_HIP_REDUCER_INITIALIZE_VALUE(std::numeric_limits<Real_type>::infinity(),
+                                          dev_min_dt, host_min_dt, 1, 1);
+      RPlaunchHipKernel( (QUpdate3DMinDt<block_size>),
+                         min_dt_grid_size, block_size,
+                         shmem, res.get_stream(),
+                         dt, dev_min_dt, iend );
+      RAJAPERF_HIP_REDUCER_COPY_BACK(dev_min_dt, host_min_dt, 1, 1);
+      m_min_dt = host_min_dt[0];
       RP_CALI_SUBKERNEL_END("QUPDATE3D_MinDt");
+
     }
     stopTimer();
-  } else getCout()<<"Unknown QUPDATE3D HIP variant: "<<vid<<std::endl;
+
+    RAJAPERF_HIP_REDUCER_TEARDOWN(dev_min_dt, host_min_dt);
+
+  } else if ( vid == RAJA_HIP ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("QUPDATE3D_Physics");
+      RAJA::forall< RAJA::hip_exec<block_size, true /*async*/> >( res,
+        RAJA::RangeSegment(ibegin, iend), [=] __device__ (Index_type i) {
+        QUPDATE3D_BODY;
+      });
+      RP_CALI_SUBKERNEL_END("QUPDATE3D_Physics");
+
+      RP_CALI_SUBKERNEL_BEGIN("QUPDATE3D_MinDt");
+      RAJA::ReduceMin<RAJA::hip_reduce, Real_type>
+          min_dt(std::numeric_limits<Real_type>::infinity());
+      RAJA::forall< RAJA::hip_exec<block_size, true /*async*/> >( res,
+        RAJA::RangeSegment(ibegin, iend), [=] __device__ (Index_type i) {
+        QUPDATE3D_MINDT_BODY_RAJA;
+      });
+      m_min_dt = min_dt.get();
+      RP_CALI_SUBKERNEL_END("QUPDATE3D_MinDt");
+
+    }
+    stopTimer();
+
+  } else {
+     getCout() << "\n  QUPDATE3D : Unknown Hip variant id = " << vid << std::endl;
+  }
 }
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(QUPDATE3D, Hip, Base_HIP, RAJA_HIP)
-}}
-#endif
+
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(QUPDATE3D, Hip, Base_HIP, Lambda_HIP, RAJA_HIP)
+
+} // end namespace apps
+} // end namespace rajaperf
+
+#endif  // RAJA_ENABLE_HIP

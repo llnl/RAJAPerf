@@ -92,8 +92,11 @@
 #include "apps/FEMSWEEP.hpp"
 #include "apps/FIR.hpp"
 #include "apps/FORCE3DPA.hpp"
+#include "apps/FORCE3DPA_TRANSPOSE.hpp"
 #include "apps/QUPDATE3D.hpp"
-#include "apps/QINTERP3D.hpp"
+#include "apps/QINTERP3D_VALUES.hpp"
+#include "apps/QINTERP3D_DERIVATIVES.hpp"
+#include "apps/QINTERP3D_DET.hpp"
 #include "apps/SWEEPSUBDOMAIN.hpp"
 #include "apps/SCATTERING.hpp"
 #include "apps/RESTRICTIONTRANSPOSE.hpp"
@@ -267,7 +270,6 @@ static const std::string KernelNames [] =
   std::string("Apps_SWEEPSUBDOMAIN"),
   std::string("Apps_SCATTERING"),
   std::string("Apps_RESTRICTIONTRANSPOSE"),
-
   std::string("Apps_INTSC_HEXHEX"),
   std::string("Apps_INTSC_HEXRECT"),
   std::string("Apps_LTIMES"),
@@ -1213,18 +1215,36 @@ KernelBase* getKernelObject(KernelID kid,
        kernel = new apps::FORCE3DPA(run_params);
        break;
     }
-    case Apps_QINTERP3D_VALUES : { kernel = new apps::QINTERP3D_VALUES(run_params); break; }
-    case Apps_QINTERP3D_DERIVATIVES : { kernel = new apps::QINTERP3D_DERIVATIVES(run_params); break; }
-    case Apps_QINTERP3D_DET : { kernel = new apps::QINTERP3D_DET(run_params); break; }
-    case Apps_SWEEPSUBDOMAIN : { kernel = new apps::SWEEPSUBDOMAIN(run_params); break; }
-    case Apps_SCATTERING : { kernel = new apps::SCATTERING(run_params); break; }
-    case Apps_RESTRICTIONTRANSPOSE : { kernel = new apps::RESTRICTIONTRANSPOSE(run_params); break; }
+    case Apps_FORCE3DPA_TRANSPOSE : {
+       kernel = new apps::FORCE3DPA_TRANSPOSE(run_params);
+       break;
+    }
     case Apps_QUPDATE3D : {
        kernel = new apps::QUPDATE3D(run_params);
        break;
     }
-    case Apps_FORCE3DPA_TRANSPOSE : {
-       kernel = new apps::FORCE3DPA_TRANSPOSE(run_params);
+    case Apps_QINTERP3D_VALUES : {
+       kernel = new apps::QINTERP3D_VALUES(run_params);
+       break;
+    }
+    case Apps_QINTERP3D_DERIVATIVES : {
+       kernel = new apps::QINTERP3D_DERIVATIVES(run_params);
+       break;
+    }
+    case Apps_QINTERP3D_DET : {
+       kernel = new apps::QINTERP3D_DET(run_params);
+       break;
+    }
+    case Apps_SWEEPSUBDOMAIN : {
+       kernel = new apps::SWEEPSUBDOMAIN(run_params);
+       break;
+    }
+    case Apps_SCATTERING : {
+       kernel = new apps::SCATTERING(run_params);
+       break;
+    }
+    case Apps_RESTRICTIONTRANSPOSE : {
+       kernel = new apps::RESTRICTIONTRANSPOSE(run_params);
        break;
     }
     case Apps_INTSC_HEXHEX : {

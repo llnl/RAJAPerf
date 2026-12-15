@@ -1,27 +1,113 @@
-// Copyright (c) Lawrence Livermore National Security, LLC and RAJA Developers.
-// SPDX-License-Identifier: BSD-3-Clause
+//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
+// Copyright (c) Lawrence Livermore National Security, LLC and other
+// RAJA Project Developers. See top-level LICENSE and COPYRIGHT
+// files for dates and other details. No copyright assignment is required
+// to contribute to RAJA Performance Suite.
+//
+// SPDX-License-Identifier: (BSD-3-Clause)
+//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~//
+
 #include "RESTRICTIONTRANSPOSE.hpp"
-namespace rajaperf { namespace apps {
-template<bool ADD,bool byvdim> void RESTRICTIONTRANSPOSE::runSeq(VariantID vid) {
- m_add=ADD;m_byvdim=byvdim;const Index_type ne=m_NE,n=m_ndofs,reps=getRunReps();
- const Int_type *offsets=m_offsets,*indices=m_indices;const Real_type *X=m_X;Real_ptr Y=m_Y;
- auto body=[=](Index_type i){restriction::apply<ADD,byvdim>(i,ne,n,offsets,indices,X,Y);};
- startTimer();
- for(RepIndex_type rep=0;rep<reps;RP_REPCOUNTINC(rep)) {
+
+#include "RAJA/RAJA.hpp"
+
+#include <iostream>
+
+namespace rajaperf {
+namespace apps {
+
+template <bool ADD, bool byvdim>
+void RESTRICTIONTRANSPOSE::runSeqVariant(VariantID vid)
+{
+  const Index_type run_reps = getRunReps();
+  const Index_type ibegin = 0;
+  const Index_type iend = m_ndofs;
+
+  RESTRICTIONTRANSPOSE_DATA_SETUP;
+
 #if defined(RUN_RAJA_SEQ)
-  if(vid==RAJA_Seq) RAJA::forall<RAJA::seq_exec>(getHostResource(),RAJA::RangeSegment(0,n),body);
-  else
+  auto restrictiontranspose_lam = [=](Index_type i) {
+                                    RESTRICTIONTRANSPOSE_BODY;
+                                  };
 #endif
-  for(Index_type i=0;i<n;++i) body(i);
- }
- stopTimer();
+
+  switch (vid) {
+
+    case Base_Seq : {
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("RESTRICTIONTRANSPOSE_1");
+        for (Index_type i = ibegin; i < iend; ++i) {
+          RESTRICTIONTRANSPOSE_BODY;
+        }
+        RP_CALI_SUBKERNEL_END("RESTRICTIONTRANSPOSE_1");
+
+      }
+      stopTimer();
+
+      break;
+    }
+
+#if defined(RUN_RAJA_SEQ)
+    case Lambda_Seq : {
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("RESTRICTIONTRANSPOSE_1");
+        for (Index_type i = ibegin; i < iend; ++i) {
+          restrictiontranspose_lam(i);
+        }
+        RP_CALI_SUBKERNEL_END("RESTRICTIONTRANSPOSE_1");
+
+      }
+      stopTimer();
+
+      break;
+    }
+
+    case RAJA_Seq : {
+
+      auto res{getHostResource()};
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("RESTRICTIONTRANSPOSE_1");
+        RAJA::forall<RAJA::seq_exec>( res,
+          RAJA::RangeSegment(ibegin, iend), restrictiontranspose_lam);
+        RP_CALI_SUBKERNEL_END("RESTRICTIONTRANSPOSE_1");
+
+      }
+      stopTimer();
+
+      break;
+    }
+#endif // RUN_RAJA_SEQ
+
+    default : {
+      getCout() << "\n  RESTRICTIONTRANSPOSE : Unknown variant id = " << vid
+                << std::endl;
+    }
+
+  }
+
 }
-void RESTRICTIONTRANSPOSE::defineSeqVariantTunings() {
- for(VariantID vid:{Base_Seq,Lambda_Seq,RAJA_Seq}) {
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runSeq<false,false>>(vid,"byNODES");
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runSeq<false,true>>(vid,"byVDIM");
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runSeq<true,false>>(vid,"add_byNODES");
-  addVariantTuning<&RESTRICTIONTRANSPOSE::runSeq<true,true>>(vid,"add_byVDIM");
- }
+
+void RESTRICTIONTRANSPOSE::defineSeqVariantTunings()
+{
+  for (VariantID vid : {Base_Seq, Lambda_Seq, RAJA_Seq}) {
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runSeqVariant<false, false>>(vid, "byNODES");
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runSeqVariant<false, true>>(vid, "byVDIM");
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runSeqVariant<true, false>>(vid, "add_byNODES");
+    addVariantTuning<&RESTRICTIONTRANSPOSE::runSeqVariant<true, true>>(vid, "add_byVDIM");
+  }
 }
-}}
+
+} // end namespace apps
+} // end namespace rajaperf
