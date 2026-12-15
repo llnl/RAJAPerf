@@ -65,6 +65,10 @@ blt_add_executable(
   apps/FIR.cpp
   apps/FIR-Seq.cpp
   apps/FIR-OMPTarget.cpp
+  apps/FORCE3DPA.cpp
+  apps/FORCE3DPA-Seq.cpp
+  apps/FORCE3DPA_TRANSPOSE.cpp
+  apps/FORCE3DPA_TRANSPOSE-Seq.cpp
   apps/INTSC_HEXHEX.cpp
   apps/INTSC_HEXHEX-Seq.cpp
   apps/INTSC_HEXRECT.cpp
@@ -92,6 +96,24 @@ blt_add_executable(
   apps/PRESSURE.cpp
   apps/PRESSURE-Seq.cpp
   apps/PRESSURE-OMPTarget.cpp
+  apps/QINTERP3D_DERIVATIVES.cpp
+  apps/QINTERP3D_DERIVATIVES-Seq.cpp
+  apps/QINTERP3D_DET.cpp
+  apps/QINTERP3D_DET-Seq.cpp
+  apps/QINTERP3D_VALUES.cpp
+  apps/QINTERP3D_VALUES-Seq.cpp
+  apps/QUPDATE3D.cpp
+  apps/QUPDATE3D-Seq.cpp
+  apps/QUPDATE3D-OMPTarget.cpp
+  apps/RESTRICTIONTRANSPOSE.cpp
+  apps/RESTRICTIONTRANSPOSE-Seq.cpp
+  apps/RESTRICTIONTRANSPOSE-OMPTarget.cpp
+  apps/SCATTERING.cpp
+  apps/SCATTERING-Seq.cpp
+  apps/SCATTERING-OMPTarget.cpp
+  apps/SWEEPSUBDOMAIN.cpp
+  apps/SWEEPSUBDOMAIN-Seq.cpp
+  apps/SWEEPSUBDOMAIN-OMPTarget.cpp
   apps/VOL3D.cpp
   apps/VOL3D-Seq.cpp
   apps/VOL3D-OMPTarget.cpp

@@ -56,6 +56,18 @@ blt_add_library(
           FIR-OMP.cpp
           FIR-OMPTarget.cpp
           FIR-Sycl.cpp
+          FORCE3DPA.cpp
+          FORCE3DPA-Cuda.cpp
+          FORCE3DPA-Hip.cpp
+          FORCE3DPA-Seq.cpp
+          FORCE3DPA-OMP.cpp
+          FORCE3DPA-Sycl.cpp
+          FORCE3DPA_TRANSPOSE.cpp
+          FORCE3DPA_TRANSPOSE-Cuda.cpp
+          FORCE3DPA_TRANSPOSE-Hip.cpp
+          FORCE3DPA_TRANSPOSE-Seq.cpp
+          FORCE3DPA_TRANSPOSE-OMP.cpp
+          FORCE3DPA_TRANSPOSE-Sycl.cpp
           INTSC_HEXHEX.cpp
           INTSC_HEXHEX-Cuda.cpp
           INTSC_HEXHEX-Hip.cpp
@@ -124,6 +136,52 @@ blt_add_library(
           PRESSURE-OMP.cpp
           PRESSURE-OMPTarget.cpp
           PRESSURE-Sycl.cpp
+          QINTERP3D_DERIVATIVES.cpp
+          QINTERP3D_DERIVATIVES-Cuda.cpp
+          QINTERP3D_DERIVATIVES-Hip.cpp
+          QINTERP3D_DERIVATIVES-Seq.cpp
+          QINTERP3D_DERIVATIVES-OMP.cpp
+          QINTERP3D_DERIVATIVES-Sycl.cpp
+          QINTERP3D_DET.cpp
+          QINTERP3D_DET-Cuda.cpp
+          QINTERP3D_DET-Hip.cpp
+          QINTERP3D_DET-Seq.cpp
+          QINTERP3D_DET-OMP.cpp
+          QINTERP3D_DET-Sycl.cpp
+          QINTERP3D_VALUES.cpp
+          QINTERP3D_VALUES-Cuda.cpp
+          QINTERP3D_VALUES-Hip.cpp
+          QINTERP3D_VALUES-Seq.cpp
+          QINTERP3D_VALUES-OMP.cpp
+          QINTERP3D_VALUES-Sycl.cpp
+          QUPDATE3D.cpp
+          QUPDATE3D-Cuda.cpp
+          QUPDATE3D-Hip.cpp
+          QUPDATE3D-Seq.cpp
+          QUPDATE3D-OMP.cpp
+          QUPDATE3D-OMPTarget.cpp
+          QUPDATE3D-Sycl.cpp
+          RESTRICTIONTRANSPOSE.cpp
+          RESTRICTIONTRANSPOSE-Cuda.cpp
+          RESTRICTIONTRANSPOSE-Hip.cpp
+          RESTRICTIONTRANSPOSE-Seq.cpp
+          RESTRICTIONTRANSPOSE-OMP.cpp
+          RESTRICTIONTRANSPOSE-OMPTarget.cpp
+          RESTRICTIONTRANSPOSE-Sycl.cpp
+          SCATTERING.cpp
+          SCATTERING-Cuda.cpp
+          SCATTERING-Hip.cpp
+          SCATTERING-Seq.cpp
+          SCATTERING-OMP.cpp
+          SCATTERING-OMPTarget.cpp
+          SCATTERING-Sycl.cpp
+          SWEEPSUBDOMAIN.cpp
+          SWEEPSUBDOMAIN-Cuda.cpp
+          SWEEPSUBDOMAIN-Hip.cpp
+          SWEEPSUBDOMAIN-Seq.cpp
+          SWEEPSUBDOMAIN-OMP.cpp
+          SWEEPSUBDOMAIN-OMPTarget.cpp
+          SWEEPSUBDOMAIN-Sycl.cpp
           VOL3D.cpp
           VOL3D-Seq.cpp
           VOL3D-Hip.cpp
