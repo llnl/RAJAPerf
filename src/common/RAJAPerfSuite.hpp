@@ -358,7 +358,7 @@ enum struct Complexity {
 /*!
  *******************************************************************************
  *
- * \brief Enumeration defining how --force-block-alignment changes the
+ * \brief Enumeration defining how --problem-size-multiple changes the
  *        problem size of a kernel.
  *
  * IMPORTANT: This is only modified when a new problem size alignment is used
@@ -372,10 +372,17 @@ enum struct Complexity {
  */
 enum struct ProblemSizeAlignment {
 
-  None = 0,   // problem size is never changed
+  None = 0,   // --problem-size-multiple does not change this kernel
 
-  MatrixEdge, // square-matrix edge is rounded up to a multiple of the GPU
-              // block size of the tunings selected to run
+  SquareEdge, // --problem-size-multiple is applied to the edge of a square
+              // (2D) array, rather than to the problem size (= edge^2)
+
+  SquareEdgeHalo, // same, but the array row length is the edge plus a halo
+                  // of 2 (problem size = edge^2, row length = edge + 2), and
+                  // the value is applied to the row length
+
+  CubeEdgeHalo,   // same for a cubic (3D) array: problem size = edge^3, row
+                  // length = edge + 2, value applied to the row length
 
   NumProblemSizeAlignments // Keep this one last and NEVER comment out (!!)
 

@@ -479,7 +479,11 @@ static const std::string ProblemSizeAlignmentNames [] =
 {
   std::string("None"),
 
-  std::string("MatrixEdge"),
+  std::string("SquareEdge"),
+
+  std::string("SquareEdgeHalo"),
+
+  std::string("CubeEdgeHalo"),
 
   std::string("Unknown ProblemSizeAlignment")  // Keep this at the end and DO NOT remove....
 
@@ -974,62 +978,79 @@ bool isPseudoDataSpace(DataSpace dataSpace)
 
 namespace {
 
+/*!
+ * Round x up to a multiple of m; with odd, to m times an odd number.
+ */
+Index_type roundUpToMultiple(Index_type x, Index_type m, bool odd)
+{
+  Index_type q = std::max((x + m - 1) / m, Index_type(1));
+  if (odd && q % 2 == 0) { ++q; }
+  return q * m;
+}
+
+bool isMultiple(Index_type x, Index_type m, bool odd)
+{
+  return x > 0 && x % m == 0 && (!odd || (x / m) % 2 == 1);
+}
+
 /*
  *******************************************************************************
  *
- * \brief Apply --force-block-alignment to a kernel sized by a --memory* option.
+ * \brief Apply --problem-size-multiple to a kernel after its size is set.
  *
- * For a kernel with ProblemSizeAlignment::MatrixEdge, round its square-matrix
- * edge up to a multiple of the GPU block size of every tuning selected to run
- * (the least common multiple), so no selected tuning launches a partially
- * filled block along the edge. Tunings without a GPU block size (CPU variants,
- * block_auto) are ignored, and other kernels are left unchanged.
+ * Only kernels with a ProblemSizeAlignment other than None are changed. Their
+ * problem size is edge^2 (SquareEdge, SquareEdgeHalo) or edge^3 (CubeEdgeHalo);
+ * the row length of the array, edge (+ 2 for the Halo kinds), is rounded up to
+ * a multiple of the requested value, which with the ':odd' suffix must also
+ * have an odd quotient.
  *
  *******************************************************************************
  */
-void alignProblemSizeToGPUBlockSize(KernelBase* kernel,
-                                    const RunParams& run_params,
-                                    Index_type target_reps)
+void alignProblemSizeToMultiple(KernelBase* kernel,
+                                const RunParams& run_params,
+                                Index_type target_reps)
 {
-  if (kernel->getProblemSizeAlignment() !=
-      ProblemSizeAlignment::MatrixEdge) {
+  const ProblemSizeAlignment psa = kernel->getProblemSizeAlignment();
+  if (psa == ProblemSizeAlignment::None) {
     return;
   }
 
-  const std::vector<std::string>& selected = run_params.getTuningInput();
-  const std::vector<std::string>& excluded = run_params.getExcludeTuningInput();
+  const bool odd = run_params.isProblemSizeMultipleOdd();
+  const Index_type m = run_params.getProblemSizeMultiple();
 
-  Index_type alignment = 1;
-  for (VariantID vid : run_params.getVariantIDsToRun()) {
-    for (size_t tune_idx = 0; tune_idx < kernel->getNumVariantTunings(vid);
-         ++tune_idx) {
-      const std::string& tuning = kernel->getVariantTuningName(vid, tune_idx);
-      const bool is_selected = selected.empty() ||
-          std::find(selected.begin(), selected.end(), tuning) != selected.end();
-      const bool is_excluded =
-          std::find(excluded.begin(), excluded.end(), tuning) != excluded.end();
-      const Index_type block_size =
-          kernel->getVariantTuningGPUBlockSize(vid, tune_idx);
-      if (is_selected && !is_excluded && block_size > 0) {
-        alignment = std::lcm(alignment, block_size);
-      }
-    }
-  }
-
-  if (alignment == 1) {
+  // a multiple of 1 that is not constrained to be odd changes nothing
+  if (m < 1 || (m == 1 && !odd)) {
     return;
   }
 
-  // the problem size of these kernels is edge*edge
+  // problem size is edge^dim; the array row length is edge (+ 2 for Halo)
+  const int dim = (psa == ProblemSizeAlignment::CubeEdgeHalo) ? 3 : 2;
+  const Index_type off = (psa == ProblemSizeAlignment::SquareEdge) ? 0 : 2;
+  auto ipow = [dim](Index_type e) {
+    Index_type r = 1;
+    for (int d = 0; d < dim; ++d) { r *= e; }
+    return r;
+  };
+
   const Index_type size = kernel->getActualProblemSize();
-  Index_type edge = static_cast<Index_type>(std::sqrt(static_cast<double>(size)));
-  while (edge > 0 && edge * edge > size) { --edge; }
-  while ((edge + 1) * (edge + 1) <= size) { ++edge; }
-
+  Index_type edge = static_cast<Index_type>(
+      std::llround(std::pow(static_cast<double>(size), 1.0 / dim)));
+  while (edge > 1 && ipow(edge) > size) { --edge; }
+  while (ipow(edge + 1) <= size) { ++edge; }
   edge = std::max(edge, Index_type(1));
-  edge = ((edge + alignment - 1) / alignment) * alignment;
 
-  kernel->setSize(edge * edge, target_reps);
+  edge = roundUpToMultiple(edge + off, m, odd) - off;
+
+  kernel->setSize(ipow(edge), target_reps);
+
+  // the kernel's setSize() maps the size back to an edge; make sure it did
+  const Index_type got = static_cast<Index_type>(std::llround(
+      std::pow(static_cast<double>(kernel->getActualProblemSize()), 1.0 / dim))) + off;
+  if (!isMultiple(got, m, odd)) {
+    getCout() << "\nNote: " << kernel->getName() << " row length " << got
+              << " is not a multiple of " << m
+              << (odd ? " with an odd quotient" : "") << std::endl;
+  }
 }
 
 }  // anonymous namespace
@@ -1514,10 +1535,11 @@ KernelBase* getKernelObject(KernelID kid,
 
     kernel->setSize(target_size, target_reps);
 
-    if (run_params.forceBlockAlignment()) {
-      alignProblemSizeToGPUBlockSize(kernel, run_params, target_reps);
-    }
+  }
 
+  if (kernel && run_params.useProblemSizeMultiple()) {
+    alignProblemSizeToMultiple(kernel, run_params,
+        run_params.getReps(kernel->getDefaultReps()));
   }
 
   return kernel;

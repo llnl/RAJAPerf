@@ -41,7 +41,8 @@ RunParams::RunParams(int argc, char** argv)
    memory_meaning(MemoryMeaning::Unset),
    memory(0.0),
    min_size(0.0),
-   force_block_alignment(false),
+   problem_size_multiple(0),
+   problem_size_multiple_odd(false),
    data_alignment(RAJA::DATA_ALIGN),
    multi_reduce_num_bins(10),
    multi_reduce_bin_assignment_algorithm(BinAssignmentAlgorithm::RunsRandomSizes),
@@ -143,7 +144,9 @@ void RunParams::print(std::ostream& str) const
   str << "\n memory = " << memory;
   str << "\n min_size = " << min_size;
   str << "\n size_factor = " << size_factor;
-  str << "\n force_block_alignment = " << force_block_alignment;
+  str << "\n problem_size_multiple = "
+      << std::to_string(problem_size_multiple)
+      << (problem_size_multiple_odd ? std::string(":odd") : std::string());
   str << "\n data_alignment = " << data_alignment;
 
   str << "\n multi_reduce_num_bins = " << multi_reduce_num_bins;
@@ -550,9 +553,40 @@ void RunParams::parseCommandLineOptions(int argc, char** argv)
         input_state = BadInput;
       }
 
-    } else if ( opt == std::string("--force-block-alignment") ) {
+    } else if ( opt == std::string("--problem-size-multiple") ) {
 
-      force_block_alignment = true;
+      i++;
+      if ( i < argc && argv[i][0] != '-' ) {
+        std::string val(argv[i]);
+        // optional ":odd" suffix: the multiplier must also be odd
+        const std::string odd_suffix(":odd");
+        bool odd = false;
+        if ( val.size() > odd_suffix.size() &&
+             val.compare(val.size() - odd_suffix.size(), odd_suffix.size(),
+                         odd_suffix) == 0 ) {
+          odd = true;
+          val.erase(val.size() - odd_suffix.size());
+        }
+        char* end = nullptr;
+        const long long mult = std::strtoll(val.c_str(), &end, 10);
+        if ( end != val.c_str() && *end == '\0' && mult > 0 ) {
+          problem_size_multiple_odd = odd;
+          problem_size_multiple = static_cast<Index_type>(mult);
+        } else {
+          getCout() << "\nBad input:"
+                    << " must give --problem-size-multiple a POSITIVE"
+                    << " integer, optionally followed by ':odd'"
+                    << std::endl;
+          input_state = BadInput;
+        }
+      } else {
+        getCout() << "\nBad input:"
+                  << " must give --problem-size-multiple a value"
+                  << " (POSITIVE integer, optionally followed by"
+                  << " ':odd')"
+                  << std::endl;
+        input_state = BadInput;
+      }
 
     } else if ( opt == std::string("--min-size") ) {
 
@@ -1424,13 +1458,6 @@ void RunParams::parseCommandLineOptions(int argc, char** argv)
     size_meaning = SizeMeaning::Default;
   }
 
-  if (force_block_alignment && size_meaning != SizeMeaning::Memory) {
-    getCout() << "\nBad input:"
-              << " --force-block-alignment requires a --memory* option"
-              << std::endl;
-    input_state = BadInput;
-  }
-
 #if defined(RAJA_PERFSUITE_ENABLE_MPI)
 
   // assumes number is >= 0
@@ -1717,13 +1744,21 @@ void RunParams::printHelpMessage(std::ostream& str) const
   str << "\t\t Example...\n"
       << "\t\t --memory-allocated 1000000 (runs each kernel such that it has ~1,000,000 bytes per rep)\n\n";
 
-  str << "\t --force-block-alignment [default is off]\n"
-      << "\t      (requires a --memory* option; for kernels that work on a\n"
-      << "\t        square matrix, rounds the matrix edge up to a multiple of\n"
-      << "\t        the GPU block size of the tunings selected to run (their\n"
-      << "\t        least common multiple); other kernels are unchanged)\n";
-  str << "\t\t Example...\n"
-      << "\t\t --memory-allocated 1000000000 --force-block-alignment\n\n";
+  str << "\t --problem-size-multiple <int>[:odd] [default is off]\n"
+      << "\t      (after the problem size is set by --size, --sizefact,\n"
+      << "\t        a --memory* option, or the default, round the row length\n"
+      << "\t        of the square or cubic array of each kernel that declares\n"
+      << "\t        one (e.g. ATAX, GEMM, GESUMMV, MVT; see the\n"
+      << "\t        ProblemSizeAlignment column of the kernel summary printed\n"
+      << "\t        by --dryrun) up to a multiple of the given value. Other\n"
+      << "\t        kernels are unchanged.\n"
+      << "\t        With ':odd' the multiplier must also be odd, i.e. the\n"
+      << "\t        result is value*(2k+1); this keeps the row stride of\n"
+      << "\t        row-per-thread kernels off cache-set-aliasing powers of\n"
+      << "\t        two)\n";
+  str << "\t\t Examples...\n"
+      << "\t\t --memory-allocated 1073741824 --problem-size-multiple 16:odd\n"
+      << "\t\t --size 1000000 --problem-size-multiple 64\n\n";
 
   str << "\t --min-size <int> [default is 0]\n"
       << "\t      (minimum problem size to run for all kernels)\n"

@@ -190,20 +190,6 @@ public:
             class_of_member_function_pointer_t<decltype(method)>, method>);
   }
 
-  //
-  // Same as above, also recording the GPU block size the tuning launches
-  // with (read by --force-block-alignment).
-  //
-  template < auto method >
-  void addVariantTuning(VariantID vid, std::string name,
-                        Index_type gpu_block_size,
-                        TuningAttribute attrs = TuningAttribute::none)
-  {
-    addVariantTuning(vid, std::move(name), attrs,
-        &KernelBase::wrapDerivedVariantTuningMethod<
-            class_of_member_function_pointer_t<decltype(method)>, method>,
-        gpu_block_size);
-  }
 
   void addVariantTunings()
   {
@@ -304,10 +290,6 @@ public:
 
   TuningAttribute getTuningAttributes(VariantID vid, size_t tune_idx) const
   { return variant_tuning_attrs[vid].at(tune_idx); }
-
-  // 0 if the tuning has no fixed GPU block size (CPU variants, block_auto)
-  Index_type getVariantTuningGPUBlockSize(VariantID vid, size_t tune_idx) const
-  { return variant_tuning_gpu_block_sizes[vid].at(tune_idx); }
 
   //
   // Methods to get information about kernel execution for reports
@@ -754,8 +736,7 @@ private:
   }
 
   void addVariantTuning(VariantID vid, std::string name, TuningAttribute attrs,
-                        variant_tuning_method_pointer method,
-                        Index_type gpu_block_size = 0);
+                        variant_tuning_method_pointer method);
 
   //
   // Boolean member shared by all kernel objects indicating whether they
@@ -793,7 +774,6 @@ private:
 
   std::vector<std::string> variant_tuning_names[NumVariants];
   std::vector<TuningAttribute> variant_tuning_attrs[NumVariants];
-  std::vector<Index_type> variant_tuning_gpu_block_sizes[NumVariants];
   std::vector<variant_tuning_method_pointer> variant_tuning_methods[NumVariants];
 
   //
