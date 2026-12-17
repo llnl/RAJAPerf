@@ -60,6 +60,8 @@ blt_add_executable(
   apps/ENERGY.cpp
   apps/ENERGY-Seq.cpp
   apps/ENERGY-OMPTarget.cpp
+  apps/ENERGY_FUSED.cpp
+  apps/ENERGY_FUSED-Seq.cpp
   apps/FEMSWEEP.cpp
   apps/FEMSWEEP-Seq.cpp
   apps/FIR.cpp
@@ -83,6 +85,8 @@ blt_add_executable(
   apps/MASS3DPA_ATOMIC-Seq.cpp  
   apps/MASSVEC3DPA.cpp
   apps/MASSVEC3DPA-Seq.cpp
+  apps/MASSVEC3DPA_FUSED.cpp
+  apps/MASSVEC3DPA_FUSED-Seq.cpp
   apps/MATVEC_3D_STENCIL.cpp
   apps/MATVEC_3D_STENCIL-Seq.cpp
   apps/MATVEC_3D_STENCIL-OMPTarget.cpp
