@@ -22,7 +22,7 @@ MASSVEC3DPA_FUSED::MASSVEC3DPA_FUSED(const RunParams &params)
     : KernelBase(rajaperf::Apps_MASSVEC3DPA_FUSED, params)
 {
   const Index_type NE_initial = 5208;
-  setDefaultProblemSize(NE_initial * mvpaf::DIM * mvpaf::D1D * mvpaf::D1D * mvpaf::D1D);
+  setDefaultProblemSize(NE_initial * mvpa::DIM * mvpa::D1D * mvpa::D1D * mvpa::D1D);
   setDefaultReps(50);
 
   setSize(params.getTargetSize(getDefaultProblemSize()),
@@ -44,35 +44,35 @@ MASSVEC3DPA_FUSED::MASSVEC3DPA_FUSED(const RunParams &params)
 void MASSVEC3DPA_FUSED::setSize(Index_type target_size, Index_type target_reps)
 {
   m_NE =
-      std::max((target_size + (mvpaf::DIM * mvpaf::D1D * mvpaf::D1D * mvpaf::D1D) / 2) /
-                   (mvpaf::DIM * mvpaf::D1D * mvpaf::D1D * mvpaf::D1D),
+      std::max((target_size + (mvpa::DIM * mvpa::D1D * mvpa::D1D * mvpa::D1D) / 2) /
+                   (mvpa::DIM * mvpa::D1D * mvpa::D1D * mvpa::D1D),
                Index_type(1));
 
-  setActualProblemSize(m_NE * mvpaf::DIM * mvpaf::D1D * mvpaf::D1D * mvpaf::D1D);
+  setActualProblemSize(m_NE * mvpa::DIM * mvpa::D1D * mvpa::D1D * mvpa::D1D);
   setRunReps( target_reps );
 
   setItsPerRep(getActualProblemSize());
   setKernelsPerRep(1);
 
-  setBytesAllocatedPerRep( 1*sizeof(Real_type) * mvpaf::Q1D*mvpaf::D1D + // B
-                           1*sizeof(Real_type) * mvpaf::Q1D*mvpaf::Q1D*mvpaf::Q1D*m_NE + // D
-                           2*sizeof(Real_type) * mvpaf::D1D*mvpaf::D1D*mvpaf::D1D*mvpaf::DIM*m_NE ); // X, Y
-  setBytesReadPerRep( 1*sizeof(Real_type) * mvpaf::Q1D*mvpaf::D1D + // B
-                      1*sizeof(Real_type) * mvpaf::D1D*mvpaf::D1D*mvpaf::D1D*mvpaf::DIM*m_NE + // X
-                      1*sizeof(Real_type) * mvpaf::Q1D*mvpaf::Q1D*mvpaf::Q1D*m_NE ); // D
-  setBytesWrittenPerRep( 1*sizeof(Real_type) * mvpaf::D1D*mvpaf::D1D*mvpaf::D1D*mvpaf::DIM*m_NE ); // Y
+  setBytesAllocatedPerRep( 1*sizeof(Real_type) * mvpa::Q1D*mvpa::D1D + // B
+                           1*sizeof(Real_type) * mvpa::Q1D*mvpa::Q1D*mvpa::Q1D*m_NE + // D
+                           2*sizeof(Real_type) * mvpa::D1D*mvpa::D1D*mvpa::D1D*mvpa::DIM*m_NE ); // X, Y
+  setBytesReadPerRep( 1*sizeof(Real_type) * mvpa::Q1D*mvpa::D1D + // B
+                      1*sizeof(Real_type) * mvpa::D1D*mvpa::D1D*mvpa::D1D*mvpa::DIM*m_NE + // X
+                      1*sizeof(Real_type) * mvpa::Q1D*mvpa::Q1D*mvpa::Q1D*m_NE ); // D
+  setBytesWrittenPerRep( 1*sizeof(Real_type) * mvpa::D1D*mvpa::D1D*mvpa::D1D*mvpa::DIM*m_NE ); // Y
   setBytesModifyWrittenPerRep( 0 );
   setBytesAtomicModifyWrittenPerRep(0);
 
   //3 for the dimension loop
-  setFLOPsPerRep( m_NE*mvpaf::DIM *
-                  ( 2 * mvpaf::D1D*mvpaf::Q1D*mvpaf::D1D*mvpaf::D1D +
-                    2 * mvpaf::D1D*mvpaf::Q1D*mvpaf::Q1D*mvpaf::D1D +
-                    2 * mvpaf::D1D*mvpaf::Q1D*mvpaf::Q1D*mvpaf::Q1D +
-                    mvpaf::Q1D*mvpaf::Q1D*mvpaf::Q1D +
-                    2 * mvpaf::Q1D*mvpaf::D1D*mvpaf::Q1D*mvpaf::Q1D +
-                    2 * mvpaf::Q1D*mvpaf::D1D*mvpaf::D1D*mvpaf::Q1D +
-                    2 * mvpaf::Q1D*mvpaf::D1D*mvpaf::D1D*mvpaf::D1D ) );
+  setFLOPsPerRep( m_NE*mvpa::DIM *
+                  ( 2 * mvpa::D1D*mvpa::Q1D*mvpa::D1D*mvpa::D1D +
+                    2 * mvpa::D1D*mvpa::Q1D*mvpa::Q1D*mvpa::D1D +
+                    2 * mvpa::D1D*mvpa::Q1D*mvpa::Q1D*mvpa::Q1D +
+                    mvpa::Q1D*mvpa::Q1D*mvpa::Q1D +
+                    2 * mvpa::Q1D*mvpa::D1D*mvpa::Q1D*mvpa::Q1D +
+                    2 * mvpa::Q1D*mvpa::D1D*mvpa::D1D*mvpa::Q1D +
+                    2 * mvpa::Q1D*mvpa::D1D*mvpa::D1D*mvpa::D1D ) );
 }
 
 MASSVEC3DPA_FUSED::~MASSVEC3DPA_FUSED() {}
@@ -80,16 +80,16 @@ MASSVEC3DPA_FUSED::~MASSVEC3DPA_FUSED() {}
 void MASSVEC3DPA_FUSED::setUp(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
 
-  allocAndInitDataConst(m_B, mvpaf::Q1D*mvpaf::D1D, 1.0, vid);
-  allocAndInitDataConst(m_D, mvpaf::Q1D*mvpaf::Q1D*mvpaf::Q1D*m_NE, 1.0, vid);
-  allocAndInitDataConst(m_X, mvpaf::D1D*mvpaf::D1D*mvpaf::D1D*mvpaf::DIM*m_NE, 1.0, vid);
-  allocAndInitDataConst(m_Y, mvpaf::D1D*mvpaf::D1D*mvpaf::D1D*mvpaf::DIM*m_NE, 0.0, vid);
+  allocAndInitDataConst(m_B, mvpa::Q1D*mvpa::D1D, 1.0, vid);
+  allocAndInitDataConst(m_D, mvpa::Q1D*mvpa::Q1D*mvpa::Q1D*m_NE, 1.0, vid);
+  allocAndInitDataConst(m_X, mvpa::D1D*mvpa::D1D*mvpa::D1D*mvpa::DIM*m_NE, 1.0, vid);
+  allocAndInitDataConst(m_Y, mvpa::D1D*mvpa::D1D*mvpa::D1D*mvpa::DIM*m_NE, 0.0, vid);
 
 }
 
 void MASSVEC3DPA_FUSED::updateChecksum(VariantID vid, size_t RAJAPERF_UNUSED_ARG(tune_idx))
 {
-   addToChecksum(m_Y, mvpaf::DIM * mvpaf::D1D * mvpaf::D1D * mvpaf::D1D * m_NE, vid);
+   addToChecksum(m_Y, mvpa::DIM * mvpa::D1D * mvpa::D1D * mvpa::D1D * m_NE, vid);
 }
 
 void MASSVEC3DPA_FUSED::tearDown(VariantID vid,

@@ -54,7 +54,7 @@ void ENERGY_FUSED::runCudaVariantImpl(VariantID vid)
 
   auto res{getCudaResource()};
 
-  ENERGY_FUSED_DATA_SETUP;
+  ENERGY_DATA_SETUP;
 
   if ( vid == Base_CUDA ) {
 

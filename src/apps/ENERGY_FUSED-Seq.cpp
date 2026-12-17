@@ -26,7 +26,7 @@ void ENERGY_FUSED::runSeqVariant(VariantID vid)
   const Index_type ibegin = 0;
   const Index_type iend = getActualProblemSize();
 
-  ENERGY_FUSED_DATA_SETUP;
+  ENERGY_DATA_SETUP;
 
 #if defined(RUN_RAJA_SEQ)
   auto energy_fused_lam = [=](Index_type i) {

@@ -54,7 +54,7 @@ void ENERGY_FUSED::runHipVariantImpl(VariantID vid)
 
   auto res{getHipResource()};
 
-  ENERGY_FUSED_DATA_SETUP;
+  ENERGY_DATA_SETUP;
 
   if ( vid == Base_HIP ) {
 

@@ -22,54 +22,54 @@ namespace apps {
 
 #define MASSVEC3DPA_FUSED_GPU_KERNEL_BODY(SHARED_2D, SHARED_3D)              \
   {                                                                    \
-    GPU_SHARED_2D_APPLY(SHARED_2D, q, d, mvpaf::Q1D, mvpaf::D1D) {       \
-      MASSVEC3DPA_FUSED_1;                                                   \
+    GPU_SHARED_2D_APPLY(SHARED_2D, q, d, mvpa::Q1D, mvpa::D1D) {       \
+      MASSVEC3DPA_1;                                                   \
     }                                                                  \
                                                                        \
-      GPU_SHARED_3D_APPLY(SHARED_3D, dx, dy, dz, mvpaf::D1D, mvpaf::D1D, \
-                          mvpaf::D1D)                                   \
+      GPU_SHARED_3D_APPLY(SHARED_3D, dx, dy, dz, mvpa::D1D, mvpa::D1D, \
+                          mvpa::D1D)                                   \
       {                                                                \
         MASSVEC3DPA_FUSED_2;                                                 \
       }                                                                \
       __syncthreads();                                                 \
                                                                        \
-      GPU_SHARED_3D_APPLY(SHARED_3D, qx, dy, dz, mvpaf::Q1D, mvpaf::D1D, \
-                          mvpaf::D1D)                                   \
+      GPU_SHARED_3D_APPLY(SHARED_3D, qx, dy, dz, mvpa::Q1D, mvpa::D1D, \
+                          mvpa::D1D)                                   \
       {                                                                \
         MASSVEC3DPA_FUSED_3;                                                 \
       }                                                                \
       __syncthreads();                                                 \
                                                                        \
-      GPU_SHARED_3D_APPLY(SHARED_3D, qx, qy, dz, mvpaf::Q1D, mvpaf::Q1D, \
-                          mvpaf::D1D)                                   \
+      GPU_SHARED_3D_APPLY(SHARED_3D, qx, qy, dz, mvpa::Q1D, mvpa::Q1D, \
+                          mvpa::D1D)                                   \
       {                                                                \
         MASSVEC3DPA_FUSED_4;                                                 \
       }                                                                \
       __syncthreads();                                                 \
                                                                        \
-      GPU_SHARED_3D_APPLY(SHARED_3D, qx, qy, qz, mvpaf::Q1D, mvpaf::Q1D, \
-                          mvpaf::Q1D)                                   \
+      GPU_SHARED_3D_APPLY(SHARED_3D, qx, qy, qz, mvpa::Q1D, mvpa::Q1D, \
+                          mvpa::Q1D)                                   \
       {                                                                \
         MASSVEC3DPA_FUSED_5;                                                 \
       }                                                                \
       __syncthreads();                                                 \
                                                                        \
-      GPU_SHARED_3D_APPLY(SHARED_3D, dx, qy, qz, mvpaf::D1D, mvpaf::Q1D, \
-                          mvpaf::Q1D)                                   \
+      GPU_SHARED_3D_APPLY(SHARED_3D, dx, qy, qz, mvpa::D1D, mvpa::Q1D, \
+                          mvpa::Q1D)                                   \
       {                                                                \
         MASSVEC3DPA_FUSED_6;                                                 \
       }                                                                \
       __syncthreads();                                                 \
                                                                        \
-      GPU_SHARED_3D_APPLY(SHARED_3D, dx, dy, qz, mvpaf::D1D, mvpaf::D1D, \
-                          mvpaf::Q1D)                                   \
+      GPU_SHARED_3D_APPLY(SHARED_3D, dx, dy, qz, mvpa::D1D, mvpa::D1D, \
+                          mvpa::Q1D)                                   \
       {                                                                \
         MASSVEC3DPA_FUSED_7;                                                 \
       }                                                                \
       __syncthreads();                                                 \
                                                                        \
-      GPU_SHARED_3D_APPLY(SHARED_3D, dx, dy, dz, mvpaf::D1D, mvpaf::D1D, \
-                          mvpaf::D1D)                                   \
+      GPU_SHARED_3D_APPLY(SHARED_3D, dx, dy, dz, mvpa::D1D, mvpa::D1D, \
+                          mvpa::D1D)                                   \
       {                                                                \
         MASSVEC3DPA_FUSED_8;                                                 \
       }                                                                \
@@ -113,7 +113,7 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
     RAJA::launch<launch_policy>(                                               \
       res,                                                                     \
       RAJA::LaunchParams(RAJA::Teams(NE),                                      \
-      RAJA::Threads(mvpaf::Q1D, mvpaf::Q1D, mvpaf::Q1D)),                         \
+      RAJA::Threads(mvpa::Q1D, mvpa::Q1D, mvpa::Q1D)),                         \
       [=] RAJA_HOST_DEVICE(launch_context ctx) {                               \
                                                                                \
         RAJA::loop<outer_x>(ctx, RAJA::RangeSegment(0, NE),                    \
@@ -123,12 +123,12 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
                                                                                \
             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, 1),                 \
               [&](Index_type) {                                                \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),     \
                   [&](Index_type d) {                                          \
                                                                                \
-                  RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),   \
+                  RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),   \
                     [&](Index_type q) {                                        \
-                      MASSVEC3DPA_FUSED_1;                                           \
+                      MASSVEC3DPA_1;                                           \
                     } /* lambda (q) */                                         \
                   ); /* RAJA::loop<inner_x> */                                 \
                   } /* lambda (d) */                                           \
@@ -137,11 +137,11 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
             ); /* RAJA::loop<inner_z> */                                       \
                                                                                \
                                                                                \
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),         \
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),         \
               [&](Index_type dz) {                                             \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),     \
                   [&](Index_type dy) {                                         \
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D), \
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D), \
                       [&](Index_type dx) {                                     \
                         MASSVEC3DPA_FUSED_2;                                         \
                       } /* lambda (dx) */                                      \
@@ -153,11 +153,11 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
                                                                                \
             ctx.teamSync();                                                    \
                                                                                \
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),         \
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),         \
               [&](Index_type dz) {                                             \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),     \
                   [&](Index_type dy) {                                         \
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D), \
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D), \
                       [&](Index_type qx) {                                     \
                         MASSVEC3DPA_FUSED_3;                                         \
                       } /* lambda (qx) */                                      \
@@ -169,11 +169,11 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
                                                                                \
             ctx.teamSync();                                                    \
                                                                                \
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),         \
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),         \
               [&](Index_type dz) {                                             \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),     \
                   [&](Index_type qy) {                                         \
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D), \
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D), \
                       [&](Index_type qx) {                                     \
                         MASSVEC3DPA_FUSED_4;                                         \
                       } /* lambda (qx) */                                      \
@@ -185,11 +185,11 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
                                                                                \
             ctx.teamSync();                                                    \
                                                                                \
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),         \
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),         \
               [&](Index_type qz) {                                             \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),     \
                   [&](Index_type qy) {                                         \
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D), \
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D), \
                     [&](Index_type qx) {                                       \
                     MASSVEC3DPA_FUSED_5;                                             \
                     } /* lambda (qx) */                                        \
@@ -201,11 +201,11 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
                                                                                \
             ctx.teamSync();                                                    \
                                                                                \
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),         \
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),         \
               [&](Index_type qz) {                                             \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),     \
                   [&](Index_type qy) {                                         \
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D), \
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D), \
                       [&](Index_type dx) {                                     \
                         MASSVEC3DPA_FUSED_6;                                         \
                       } /* lambda (dx) */                                      \
@@ -217,11 +217,11 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
                                                                                \
             ctx.teamSync();                                                    \
                                                                                \
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),         \
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),         \
               [&](Index_type qz) {                                             \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),     \
                   [&](Index_type dy) {                                         \
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D), \
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D), \
                       [&](Index_type dx) {                                     \
                       MASSVEC3DPA_FUSED_7;                                           \
                       } /* lambda (dx) */                                      \
@@ -233,11 +233,11 @@ __launch_bounds__(block_size) __global__ void MassVec3DPAFusedLoop(const Real_pt
                                                                                \
             ctx.teamSync();                                                    \
                                                                                \
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),         \
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),         \
               [&](Index_type dz) {                                             \
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),     \
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),     \
                   [&](Index_type dy) {                                         \
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D), \
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D), \
                     [&](Index_type dx) {                                       \
                     MASSVEC3DPA_FUSED_8;                                             \
                     } /* lambda (dx) */                                        \
@@ -267,7 +267,7 @@ void MASSVEC3DPA_FUSED::runHipVariantImpl(VariantID vid)
 
   auto res{getHipResource()};
 
-  MASSVEC3DPA_FUSED_DATA_SETUP;
+  MASSVEC3DPA_DATA_SETUP;
 
   switch (vid) {
 
@@ -280,7 +280,7 @@ void MASSVEC3DPA_FUSED::runHipVariantImpl(VariantID vid)
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("MASSVEC3DPA_FUSED_1");
-        dim3 nthreads_per_block(mvpaf::Q1D, mvpaf::Q1D, mvpaf::Q1D);
+        dim3 nthreads_per_block(mvpa::Q1D, mvpa::Q1D, mvpa::Q1D);
         constexpr size_t shmem = 0;
 
         RPlaunchHipKernel((MassVec3DPAFusedLoop<block_size>), NE, nthreads_per_block,
@@ -296,7 +296,7 @@ void MASSVEC3DPA_FUSED::runHipVariantImpl(VariantID vid)
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("MASSVEC3DPA_FUSED_1");
-        dim3 nthreads_per_block(mvpaf::Q1D, mvpaf::Q1D, mvpaf::Q1D);
+        dim3 nthreads_per_block(mvpa::Q1D, mvpa::Q1D, mvpa::Q1D);
         constexpr size_t shmem = 0;
 
         RPlaunchHipKernel((MassVec3DPAFusedDirect<block_size>), NE, nthreads_per_block,
@@ -316,7 +316,7 @@ void MASSVEC3DPA_FUSED::runHipVariantImpl(VariantID vid)
       constexpr bool async = true;
 
       using launch_policy = RAJA::LaunchPolicy<
-      RAJA::hip_launch_t<async, mvpaf::Q1D * mvpaf::Q1D * mvpaf::Q1D>>;
+      RAJA::hip_launch_t<async, mvpa::Q1D * mvpa::Q1D * mvpa::Q1D>>;
 
       using outer_x = RAJA::LoopPolicy<RAJA::hip_block_x_direct>;
 
@@ -345,7 +345,7 @@ void MASSVEC3DPA_FUSED::runHipVariantImpl(VariantID vid)
       constexpr bool async = true;
 
       using launch_policy = RAJA::LaunchPolicy<
-      RAJA::hip_launch_t<async, mvpaf::Q1D * mvpaf::Q1D * mvpaf::Q1D>>;
+      RAJA::hip_launch_t<async, mvpa::Q1D * mvpa::Q1D * mvpa::Q1D>>;
 
       using outer_x = RAJA::LoopPolicy<RAJA::hip_block_x_direct>;
 
@@ -374,7 +374,7 @@ void MASSVEC3DPA_FUSED::runHipVariantImpl(VariantID vid)
       constexpr bool async = true;
 
       using launch_policy = RAJA::LaunchPolicy<
-      RAJA::hip_launch_t<async, mvpaf::Q1D * mvpaf::Q1D * mvpaf::Q1D>>;
+      RAJA::hip_launch_t<async, mvpa::Q1D * mvpa::Q1D * mvpa::Q1D>>;
 
       using outer_x = RAJA::LoopPolicy<RAJA::hip_block_x_direct>;
 

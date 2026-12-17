@@ -26,7 +26,7 @@ void MASSVEC3DPA_FUSED::runOpenMPVariant(VariantID vid)
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
   const Index_type run_reps = getRunReps();
-  MASSVEC3DPA_FUSED_DATA_SETUP;
+  MASSVEC3DPA_DATA_SETUP;
 
   switch (vid) {
 
@@ -42,37 +42,37 @@ RP_CALI_SUBKERNEL_BEGIN("MASSVEC3DPA_FUSED_1");
 
         MASSVEC3DPA_FUSED_0_CPU;
 
-        SHARED_LOOP_2D(q, d, mvpaf::Q1D, mvpaf::D1D) {
-          MASSVEC3DPA_FUSED_1;
+        SHARED_LOOP_2D(q, d, mvpa::Q1D, mvpa::D1D) {
+          MASSVEC3DPA_1;
         }
 
-          SHARED_LOOP_3D(dx, dy, dz, mvpaf::D1D, mvpaf::D1D, mvpaf::D1D) {
+          SHARED_LOOP_3D(dx, dy, dz, mvpa::D1D, mvpa::D1D, mvpa::D1D) {
 
             MASSVEC3DPA_FUSED_2;
           }
 
-          SHARED_LOOP_3D(qx, dy, dz, mvpaf::Q1D, mvpaf::D1D, mvpaf::D1D) {
+          SHARED_LOOP_3D(qx, dy, dz, mvpa::Q1D, mvpa::D1D, mvpa::D1D) {
 
             MASSVEC3DPA_FUSED_3;
           }
 
-          SHARED_LOOP_3D(qx, qy, dz, mvpaf::Q1D, mvpaf::Q1D, mvpaf::D1D) {
+          SHARED_LOOP_3D(qx, qy, dz, mvpa::Q1D, mvpa::Q1D, mvpa::D1D) {
             MASSVEC3DPA_FUSED_4;
           }
 
-          SHARED_LOOP_3D(qx, qy, qz, mvpaf::Q1D, mvpaf::Q1D, mvpaf::Q1D) {
+          SHARED_LOOP_3D(qx, qy, qz, mvpa::Q1D, mvpa::Q1D, mvpa::Q1D) {
             MASSVEC3DPA_FUSED_5;
           }
 
-          SHARED_LOOP_3D(dx, qy, qz, mvpaf::D1D, mvpaf::Q1D, mvpaf::Q1D) {
+          SHARED_LOOP_3D(dx, qy, qz, mvpa::D1D, mvpa::Q1D, mvpa::Q1D) {
             MASSVEC3DPA_FUSED_6;
           }
 
-          SHARED_LOOP_3D(dx, dy, qz, mvpaf::D1D, mvpaf::D1D, mvpaf::Q1D) {
+          SHARED_LOOP_3D(dx, dy, qz, mvpa::D1D, mvpa::D1D, mvpa::Q1D) {
             MASSVEC3DPA_FUSED_7;
           }
 
-          SHARED_LOOP_3D(dx, dy, dz, mvpaf::D1D, mvpaf::D1D, mvpaf::D1D) {
+          SHARED_LOOP_3D(dx, dy, dz, mvpa::D1D, mvpa::D1D, mvpa::D1D) {
             MASSVEC3DPA_FUSED_8;
           }
 
@@ -119,11 +119,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
             //Masking out of the z-dimension thread is done with GPU versions
             RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, 1),
               [&](Index_type) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                   [&](Index_type d) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
                       [&](Index_type q) {
-                        MASSVEC3DPA_FUSED_1;
+                        MASSVEC3DPA_1;
                       } // lambda (q)
                     ); // RAJA::loop<inner_x>
                   } // lambda (d)
@@ -132,11 +132,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
             ); // RAJA::loop<inner_z>
 
 
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
               [&](Index_type dz) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                   [&](Index_type dy) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                       [&](Index_type dx) {
                         MASSVEC3DPA_FUSED_2;
                       } // lambda (dx)
@@ -148,11 +148,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
 
             ctx.teamSync();
 
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
               [&](Index_type dz) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                   [&](Index_type dy) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
                       [&](Index_type qx) {
                         MASSVEC3DPA_FUSED_3;
                       } // lambda (qx)
@@ -164,11 +164,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
 
             ctx.teamSync();
 
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
               [&](Index_type dz) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
                   [&](Index_type qy) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
                       [&](Index_type qx) {
                         MASSVEC3DPA_FUSED_4;
                       } // lambda (qx)
@@ -180,11 +180,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
 
             ctx.teamSync();
 
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
               [&](Index_type qz) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
                   [&](Index_type qy) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
                       [&](Index_type qx) {
                         MASSVEC3DPA_FUSED_5;
                       } // lambda (qx)
@@ -196,11 +196,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
 
             ctx.teamSync();
 
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
               [&](Index_type qz) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
                   [&](Index_type qy) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                       [&](Index_type dx) {
                         MASSVEC3DPA_FUSED_6;
                       } // lambda (dx)
@@ -212,11 +212,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
 
             ctx.teamSync();
 
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::Q1D),
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::Q1D),
               [&](Index_type qz) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                   [&](Index_type dy) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                       [&](Index_type dx) {
                         MASSVEC3DPA_FUSED_7;
                       } // lambda (dx)
@@ -228,11 +228,11 @@ RP_CALI_SUBKERNEL_END("MASSVEC3DPA_FUSED_1");
 
             ctx.teamSync();
 
-            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+            RAJA::loop<inner_z>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
               [&](Index_type dz) {
-                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                RAJA::loop<inner_y>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                   [&](Index_type dy) {
-                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpaf::D1D),
+                    RAJA::loop<inner_x>(ctx, RAJA::RangeSegment(0, mvpa::D1D),
                       [&](Index_type dx) {
                       MASSVEC3DPA_FUSED_8;
                       } // lambda (dx)

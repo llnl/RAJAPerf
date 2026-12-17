@@ -28,7 +28,7 @@ void ENERGY_FUSED::runOpenMPVariant(VariantID vid)
   const Index_type ibegin = 0;
   const Index_type iend = getActualProblemSize();
 
-  ENERGY_FUSED_DATA_SETUP;
+  ENERGY_DATA_SETUP;
 
   auto energy_fused_lam = [=](Index_type i) {
                             ENERGY_FUSED_BODY;
