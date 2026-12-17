@@ -320,6 +320,8 @@ Executor::Executor(int argc, char** argv)
   adiak::value("MemorySizeRunParam",(uint)run_params.getMemory());
   adiak::value("ProblemSizeFactorRunParam",(uint)run_params.getSizeFactor());
   adiak::value("ProblemMinSizeRunParam",(uint)run_params.getMinSize());
+  adiak::value("ProblemSizeMultipleRunParam",(uint)run_params.getProblemSizeMultiple());
+  adiak::value("ProblemSizeMultipleOddRunParam",(uint)run_params.isProblemSizeMultipleOdd());
 
   adiak::value("LtimesNumGroups", (uint)run_params.getLtimesNumG());
   adiak::value("LtimesNumMoments", (uint)run_params.getLtimesNumM());
