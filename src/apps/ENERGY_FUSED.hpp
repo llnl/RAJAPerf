@@ -17,8 +17,82 @@
 /// each input array element is loaded once.
 ///
 /// for (Index_type i = ibegin; i < iend; ++i ) {
-///   ENERGY_BODY1; ENERGY_BODY2; ENERGY_BODY3;
-///   ENERGY_BODY4; ENERGY_BODY5; ENERGY_BODY6;
+///   const Real_type r_delvc = delvc[i];
+///   const Real_type r_pq_old = p_old[i] + q_old[i];
+///   const Real_type r_work = work[i];
+///   const Real_type r_pHalfStep = pHalfStep[i];
+///
+///   // ENERGY_BODY1
+///   Real_type r_e_new = e_old[i] - 0.5 * r_delvc * r_pq_old + 0.5 * r_work;
+///
+///   // ENERGY_BODY2
+///   Real_type r_q_new;
+///   if ( r_delvc > 0.0 ) {
+///      r_q_new = 0.0 ;
+///   }
+///   else {
+///      Real_type vhalf = 1.0 / (1.0 + compHalfStep[i]) ;
+///      Real_type ssc = ( pbvc[i] * r_e_new
+///         + vhalf * vhalf * bvc[i] * r_pHalfStep ) / rho0 ;
+///      if ( ssc <= 0.1111111e-36 ) {
+///         ssc = 0.3333333e-18 ;
+///      } else {
+///         ssc = sqrt(ssc) ;
+///      }
+///      r_q_new = (ssc*ql_old[i] + qq_old[i]) ;
+///   }
+///
+///   // ENERGY_BODY3
+///   r_e_new = r_e_new + 0.5 * r_delvc
+///             * ( 3.0*(r_pq_old)
+///                 - 4.0*(r_pHalfStep + r_q_new)) ;
+///
+///   // ENERGY_BODY4
+///   r_e_new += 0.5 * r_work;
+///   if ( fabs(r_e_new) < e_cut ) { r_e_new = 0.0  ; }
+///   if ( r_e_new  < emin ) { r_e_new = emin ; }
+///
+///   // ENERGY_BODY5
+///   const Real_type r_p_new = p_new[i];
+///   Real_type q_tilde ;
+///   if (r_delvc > 0.0) {
+///      q_tilde = 0. ;
+///   }
+///   else {
+///      Real_type ssc = ( pbvc[i] * r_e_new
+///          + vnewc[i] * vnewc[i] * bvc[i] * r_p_new ) / rho0 ;
+///      if ( ssc <= 0.1111111e-36 ) {
+///         ssc = 0.3333333e-18 ;
+///      } else {
+///         ssc = sqrt(ssc) ;
+///      }
+///      q_tilde = (ssc*ql_old[i] + qq_old[i]) ;
+///   }
+///   r_e_new = r_e_new - ( 7.0*(r_pq_old)
+///                        - 8.0*(r_pHalfStep + r_q_new)
+///                        + (r_p_new + q_tilde)) * r_delvc / 6.0 ;
+///   if ( fabs(r_e_new) < e_cut ) {
+///      r_e_new = 0.0  ;
+///   }
+///   if ( r_e_new  < emin ) {
+///      r_e_new = emin ;
+///   }
+///
+///   // ENERGY_BODY6
+///   if ( r_delvc <= 0.0 ) {
+///      Real_type ssc = ( pbvc[i] * r_e_new
+///              + vnewc[i] * vnewc[i] * bvc[i] * r_p_new ) / rho0 ;
+///      if ( ssc <= 0.1111111e-36 ) {
+///         ssc = 0.3333333e-18 ;
+///      } else {
+///         ssc = sqrt(ssc) ;
+///      }
+///      r_q_new = (ssc*ql_old[i] + qq_old[i]) ;
+///      if (fabs(r_q_new) < q_cut) r_q_new = 0.0 ;
+///   }
+///
+///   e_new[i] = r_e_new;
+///   q_new[i] = r_q_new;
 /// }
 ///
 
