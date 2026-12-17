@@ -33,6 +33,7 @@ POLYBENCH_ADI::POLYBENCH_ADI(const RunParams& params)
   setChecksumTolerance(ChecksumTolerance::normal);
 
   setComplexity(Complexity::N);
+  setProblemSizeAlignment(ProblemSizeAlignment::SquareEdgeHalo);
 
   setMaxPerfectLoopDimensions(1);
   setProblemDimensionality(2);

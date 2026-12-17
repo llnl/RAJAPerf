@@ -225,6 +225,17 @@ public:
 
   double getMinSize() const { return min_size; }
 
+  //
+  // --problem-size-multiple: round the row length of the square/cubic array of
+  // kernels that declare a ProblemSizeAlignment up to a multiple of a value
+  // (> 0); with ':odd' the multiplier must also be odd. Other kernels are
+  // unchanged.
+  //
+  bool useProblemSizeMultiple() const
+  { return problem_size_multiple > 0; }
+  Index_type getProblemSizeMultiple() const { return problem_size_multiple; }
+  bool isProblemSizeMultipleOdd() const { return problem_size_multiple_odd; }
+
   Index_type getTargetSize(Index_type default_prob_size) const
   {
     Index_type target_size = static_cast<Index_type>(0);
@@ -431,6 +442,8 @@ private:
   MemoryMeaning memory_meaning; /*!< meaning of memory value */
   double memory;           /*!< memory size to run (input option) */
   double min_size;           /*!< minimum kernel size to run (input option) */
+  Index_type problem_size_multiple; /*!< round aligned size to multiple of this (input option, 0 = off) */
+  bool problem_size_multiple_odd; /*!< require the multiplier to be odd (':odd' suffix) */
   Size_type data_alignment;
 
   Index_type multi_reduce_num_bins; /*!< number of bins used in multi reduction kernels (input option) */

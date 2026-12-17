@@ -34,6 +34,7 @@ POLYBENCH_HEAT_3D::POLYBENCH_HEAT_3D(const RunParams& params)
   setChecksumTolerance(ChecksumTolerance::normal);
 
   setComplexity(Complexity::N);
+  setProblemSizeAlignment(ProblemSizeAlignment::CubeEdgeHalo);
 
   setMaxPerfectLoopDimensions(3);
   setProblemDimensionality(3);
