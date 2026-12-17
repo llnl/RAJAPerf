@@ -451,7 +451,6 @@ RAJA_INLINE Int_type intsc24_hex
     //  local array in scratch memory.  shn4 <= 8 (a triangle clipped by four
     //  planes), the original layout's limit.
     Real_type sx[8], sy[8], sz[8] ;
-    RAJA_UNROLL
     for ( Index_type jj = 0 ; jj < 8 ; ++jj ) {
       sx[jj] = rx[jj] ;   sy[jj] = ry[jj] ;  sz[jj] = rz[jj] ;
     }
@@ -481,7 +480,6 @@ RAJA_INLINE Int_type intsc24_hex
       sumz += asumz * det ;
     }
 
-    RAJA_UNROLL
     for ( Index_type jj = 0 ; jj < 8 ; ++jj ) {
       rx[jj] = sx[jj] ;   ry[jj] = sy[jj] ;  rz[jj] = sz[jj] ;
     }
