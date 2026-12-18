@@ -35,7 +35,7 @@ variables:
   # Note: we repeat the reservation, helpful when jobs are manually re-triggered.
   MATRIX_JOB_ALLOC: "--partition=pci --time=10 --gpus=1"
   # Project specific variants for matrix
-  PROJECT_MATRIX_VARIANTS: "~shared +openmp +cuda cuda_arch=90"
+  PROJECT_MATRIX_VARIANTS: "~shared +openmp +cuda"
   # Project specific deps for matrix
   PROJECT_MATRIX_DEPS: ""
 
