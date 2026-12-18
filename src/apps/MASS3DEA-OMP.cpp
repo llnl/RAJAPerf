@@ -174,7 +174,133 @@ RP_CALI_SUBKERNEL_END("MASS3DEA_1");
 #endif
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(MASS3DEA, OpenMP, Base_OpenMP, RAJA_OpenMP)
+//
+// "sumfact" tuning: computes the same element matrices by sum factorization.
+// Each entry is a sum over the Q1D^3 quadrature points of
+//   B(k1,i1) B(k1,j1) * B(k2,i2) B(k2,j2) * B(k3,i3) B(k3,j3) * D(k1,k2,k3,e),
+// so the three quadrature directions can be contracted one at a time. This
+// reduces the work per element from O(D1D^6 Q1D^3) to O(D1D^6 Q1D). The
+// matrices are the same in exact arithmetic. Results differ only by rounding,
+// since the additions happen in a different order.
+//
+void MASS3DEA::runOpenMPVariantSumFact(VariantID vid) {
+
+#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
+
+  const Index_type run_reps = getRunReps();
+  MASS3DEA_DATA_SETUP;
+
+  using mea::D1D;
+  using mea::Q1D;
+
+  switch (vid) {
+
+  case Base_OpenMP: {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+#pragma omp parallel for
+      for (Index_type e = 0; e < NE; ++e) {
+
+        // BB[k][i][j] = B(k,i) * B(k,j)
+        Real_type BB[Q1D][D1D][D1D];
+        for (Index_type k = 0; k < Q1D; ++k) {
+          for (Index_type i = 0; i < D1D; ++i) {
+            for (Index_type j = 0; j < D1D; ++j) {
+              BB[k][i][j] = MEA_B(k, i) * MEA_B(k, j);
+            }
+          }
+        }
+
+        // Contract k1: T1[i1][j1][k2][k3]
+        Real_type T1[D1D][D1D][Q1D][Q1D];
+        for (Index_type i1 = 0; i1 < D1D; ++i1) {
+          for (Index_type j1 = 0; j1 < D1D; ++j1) {
+            for (Index_type k3 = 0; k3 < Q1D; ++k3) {
+              for (Index_type k2 = 0; k2 < Q1D; ++k2) {
+                Real_type s = 0.0;
+                for (Index_type k1 = 0; k1 < Q1D; ++k1) {
+                  s += BB[k1][i1][j1] * MEA_D(k1, k2, k3, e);
+                }
+                T1[i1][j1][k2][k3] = s;
+              }
+            }
+          }
+        }
+
+        // Contract k2: T2[i1][j1][i2][j2][k3]
+        Real_type T2[D1D][D1D][D1D][D1D][Q1D];
+        for (Index_type i1 = 0; i1 < D1D; ++i1) {
+          for (Index_type j1 = 0; j1 < D1D; ++j1) {
+            for (Index_type i2 = 0; i2 < D1D; ++i2) {
+              for (Index_type j2 = 0; j2 < D1D; ++j2) {
+                for (Index_type k3 = 0; k3 < Q1D; ++k3) {
+                  Real_type s = 0.0;
+                  for (Index_type k2 = 0; k2 < Q1D; ++k2) {
+                    s += BB[k2][i2][j2] * T1[i1][j1][k2][k3];
+                  }
+                  T2[i1][j1][i2][j2][k3] = s;
+                }
+              }
+            }
+          }
+        }
+
+        // Contract k3 and write M in memory order
+        for (Index_type j3 = 0; j3 < D1D; ++j3) {
+          for (Index_type j2 = 0; j2 < D1D; ++j2) {
+            for (Index_type j1 = 0; j1 < D1D; ++j1) {
+              for (Index_type i3 = 0; i3 < D1D; ++i3) {
+                for (Index_type i2 = 0; i2 < D1D; ++i2) {
+                  for (Index_type i1 = 0; i1 < D1D; ++i1) {
+                    Real_type s = 0.0;
+                    for (Index_type k3 = 0; k3 < Q1D; ++k3) {
+                      s += BB[k3][i3][j3] * T2[i1][j1][i2][j2][k3];
+                    }
+                    MEA_M(i1, i2, i3, j1, j2, j3, e) = s;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+      } // element loop
+
+    }  // loop over kernel reps
+    stopTimer();
+
+    return;
+  }
+
+  default:
+    getCout() << "\n MASS3DEA : Unknown OpenMP variant id = " << vid
+              << std::endl;
+  }
+
+#else
+  RAJA_UNUSED_VAR(vid);
+#endif
+}
+
+void MASS3DEA::defineOpenMPVariantTunings()
+{
+  for (VariantID vid : {Base_OpenMP, RAJA_OpenMP}) {
+
+    addVariantTuning<&MASS3DEA::runOpenMPVariant>(
+        vid, getDefaultTuningName());
+
+    if (vid == Base_OpenMP) {
+
+      addVariantTuning<&MASS3DEA::runOpenMPVariantSumFact>(
+          vid, "sumfact");
+
+    }
+
+  }
+}
 
 } // end namespace apps
 } // end namespace rajaperf

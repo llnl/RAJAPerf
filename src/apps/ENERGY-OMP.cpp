@@ -224,7 +224,115 @@ void ENERGY::runOpenMPVariant(VariantID vid)
 #endif
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(ENERGY, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
+//
+// "fused" tuning: applies the six loop bodies to each zone in a single loop.
+// Each body reads and writes only entries at index i, so the arithmetic per
+// zone and the results are the same as the default tuning, which already runs
+// the six loops with the same static schedule and no barriers between them.
+// The difference is that each array is traversed once per repetition instead
+// of up to six times, which reduces the data moved when the arrays do not fit
+// in cache.
+//
+void ENERGY::runOpenMPVariantFused(VariantID vid)
+{
+#if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
+
+  const Index_type run_reps = getRunReps();
+  const Index_type ibegin = 0;
+  const Index_type iend = getActualProblemSize();
+
+  ENERGY_DATA_SETUP;
+
+  auto energy_fused_lam = [=](Index_type i) {
+                            { ENERGY_BODY1; }
+                            { ENERGY_BODY2; }
+                            { ENERGY_BODY3; }
+                            { ENERGY_BODY4; }
+                            { ENERGY_BODY5; }
+                            { ENERGY_BODY6; }
+                          };
+
+  switch ( vid ) {
+
+    case Base_OpenMP : {
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        #pragma omp parallel for schedule(static)
+        for (Index_type i = ibegin; i < iend; ++i ) {
+          { ENERGY_BODY1; }
+          { ENERGY_BODY2; }
+          { ENERGY_BODY3; }
+          { ENERGY_BODY4; }
+          { ENERGY_BODY5; }
+          { ENERGY_BODY6; }
+        }
+
+      }
+      stopTimer();
+
+      break;
+    }
+
+    case Lambda_OpenMP : {
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        #pragma omp parallel for schedule(static)
+        for (Index_type i = ibegin; i < iend; ++i ) {
+          energy_fused_lam(i);
+        }
+
+      }
+      stopTimer();
+
+      break;
+    }
+
+    case RAJA_OpenMP : {
+
+      auto res{getHostResource()};
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RAJA::forall< RAJA::omp_parallel_for_static_exec< > >( res,
+          RAJA::RangeSegment(ibegin, iend), energy_fused_lam);
+
+      }
+      stopTimer();
+
+      break;
+    }
+
+    default : {
+      getCout() << "\n  ENERGY : Unknown variant id = " << vid << std::endl;
+    }
+
+  }
+
+#else
+  RAJA_UNUSED_VAR(vid);
+#endif
+}
+
+void ENERGY::defineOpenMPVariantTunings()
+{
+  for (VariantID vid : {Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP}) {
+
+    addVariantTuning<&ENERGY::runOpenMPVariant>(
+        vid, getDefaultTuningName());
+
+    addVariantTuning<&ENERGY::runOpenMPVariantFused>(
+        vid, "fused");
+
+  }
+}
 
 } // end namespace apps
 } // end namespace rajaperf

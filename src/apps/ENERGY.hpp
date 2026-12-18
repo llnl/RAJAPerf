@@ -209,6 +209,7 @@ public:
 
   void runSeqVariant(VariantID vid);
   void runOpenMPVariant(VariantID vid);
+  void runOpenMPVariantFused(VariantID vid);
   void runOpenMPTargetVariant(VariantID vid);
 
   template < size_t block_size >
