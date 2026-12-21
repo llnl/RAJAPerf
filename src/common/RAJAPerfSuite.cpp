@@ -11,6 +11,10 @@
 
 #include "RunParams.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+
 #if defined(RAJA_PERFSUITE_ENABLE_MPI)
 #include <mpi.h>
 #endif
@@ -461,6 +465,34 @@ static const std::string ComplexityNames [] =
 /*!
  *******************************************************************************
  *
+ * \brief Array of names for each PROBLEM SIZE ALIGNMENT used in suite.
+ *
+ * IMPORTANT: This is only modified when a new problem size alignment is used
+ *            in suite.
+ *
+ *            IT MUST BE KEPT CONSISTENT (CORRESPONDING ONE-TO-ONE) WITH
+ *            ITEMS IN THE ProblemSizeAlignment enum IN HEADER FILE!!!
+ *
+ *******************************************************************************
+ */
+static const std::string ProblemSizeAlignmentNames [] =
+{
+  std::string("None"),
+
+  std::string("SquareEdge"),
+
+  std::string("SquareEdgeHalo"),
+
+  std::string("CubeEdgeHalo"),
+
+  std::string("Unknown ProblemSizeAlignment")  // Keep this at the end and DO NOT remove....
+
+}; // END ProblemSizeAlignmentNames
+
+
+/*!
+ *******************************************************************************
+ *
  * \brief Array of names for each Memory Space in suite.
  *
  * IMPORTANT: This is only modified when a new memory space is added to the suite.
@@ -751,6 +783,19 @@ const std::string& getComplexityName(Complexity ac)
   return ComplexityNames[static_cast<int>(ac)];
 }
 
+/*
+ *******************************************************************************
+ *
+ * Return problem size alignment name associated with ProblemSizeAlignment
+ * enum value.
+ *
+ *******************************************************************************
+ */
+const std::string& getProblemSizeAlignmentName(ProblemSizeAlignment psa)
+{
+  return ProblemSizeAlignmentNames[static_cast<int>(psa)];
+}
+
 
 /*
  *******************************************************************************
@@ -930,6 +975,85 @@ bool isPseudoDataSpace(DataSpace dataSpace)
 
   return ret_val;
 }
+
+namespace {
+
+/*!
+ * Round x up to a multiple of m; with odd, to m times an odd number.
+ */
+Index_type roundUpToMultiple(Index_type x, Index_type m, bool odd)
+{
+  Index_type q = std::max((x + m - 1) / m, Index_type(1));
+  if (odd && q % 2 == 0) { ++q; }
+  return q * m;
+}
+
+bool isMultiple(Index_type x, Index_type m, bool odd)
+{
+  return x > 0 && x % m == 0 && (!odd || (x / m) % 2 == 1);
+}
+
+/*
+ *******************************************************************************
+ *
+ * \brief Apply --problem-size-multiple to a kernel after its size is set.
+ *
+ * Only kernels with a ProblemSizeAlignment other than None are changed. Their
+ * problem size is edge^2 (SquareEdge, SquareEdgeHalo) or edge^3 (CubeEdgeHalo);
+ * the row length of the array, edge (+ 2 for the Halo kinds), is rounded up to
+ * a multiple of the requested value, which with the ':odd' suffix must also
+ * have an odd quotient.
+ *
+ *******************************************************************************
+ */
+void alignProblemSizeToMultiple(KernelBase* kernel,
+                                const RunParams& run_params,
+                                Index_type target_reps)
+{
+  const ProblemSizeAlignment psa = kernel->getProblemSizeAlignment();
+  if (psa == ProblemSizeAlignment::None) {
+    return;
+  }
+
+  const bool odd = run_params.isProblemSizeMultipleOdd();
+  const Index_type m = run_params.getProblemSizeMultiple();
+
+  // a multiple of 1 that is not constrained to be odd changes nothing
+  if (m < 1 || (m == 1 && !odd)) {
+    return;
+  }
+
+  // problem size is edge^dim; the array row length is edge (+ 2 for Halo)
+  const int dim = (psa == ProblemSizeAlignment::CubeEdgeHalo) ? 3 : 2;
+  const Index_type off = (psa == ProblemSizeAlignment::SquareEdge) ? 0 : 2;
+  auto ipow = [dim](Index_type e) {
+    Index_type r = 1;
+    for (int d = 0; d < dim; ++d) { r *= e; }
+    return r;
+  };
+
+  const Index_type size = kernel->getActualProblemSize();
+  Index_type edge = static_cast<Index_type>(
+      std::llround(std::pow(static_cast<double>(size), 1.0 / dim)));
+  while (edge > 1 && ipow(edge) > size) { --edge; }
+  while (ipow(edge + 1) <= size) { ++edge; }
+  edge = std::max(edge, Index_type(1));
+
+  edge = roundUpToMultiple(edge + off, m, odd) - off;
+
+  kernel->setSize(ipow(edge), target_reps);
+
+  // the kernel's setSize() maps the size back to an edge; make sure it did
+  const Index_type got = static_cast<Index_type>(std::llround(
+      std::pow(static_cast<double>(kernel->getActualProblemSize()), 1.0 / dim))) + off;
+  if (!isMultiple(got, m, odd)) {
+    getCout() << "\nNote: " << kernel->getName() << " row length " << got
+              << " is not a multiple of " << m
+              << (odd ? " with an odd quotient" : "") << std::endl;
+  }
+}
+
+}  // anonymous namespace
 
 /*
  *******************************************************************************
@@ -1411,6 +1535,11 @@ KernelBase* getKernelObject(KernelID kid,
 
     kernel->setSize(target_size, target_reps);
 
+  }
+
+  if (kernel && run_params.useProblemSizeMultiple()) {
+    alignProblemSizeToMultiple(kernel, run_params,
+        run_params.getReps(kernel->getDefaultReps()));
   }
 
   return kernel;
