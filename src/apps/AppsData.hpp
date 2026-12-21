@@ -157,6 +157,25 @@ void setMeshPositions_3d(Real_ptr x, Real_type dx,
                          Real_ptr z, Real_type dz,
                          const ADomain& domain);
 
+//
+// Routines for initializing data used by the Q2 (D1D=3, Q1D=4) hex finite
+// element kernels ported from MFEM/Laghos (QINTERP3D_*, RESTRICTIONTRANSPOSE).
+//
+
+// Nonuniform 1D basis values B and gradients G, each stored as B[q + 4*d].
+void setQ2Basis1D(Real_ptr B, Real_ptr G);
+
+// Smooth, element-dependent 3-component Q2 element vector, X[d + 27*(c + 3*e)].
+void setQ2ElementVector(Index_type NE, Real_ptr X);
+
+// Structured Q2 hex mesh topology: the element grid is the most cubic
+// factorization of NE. Returns the number of global scalar dofs.
+Index_type getQ2RestrictionNumDofs(Index_type NE);
+
+// CSR map from each global dof to the (elem*27 + local dof) entries sharing it.
+// offsets has getQ2RestrictionNumDofs(NE)+1 entries and indices 27*NE entries.
+void setQ2RestrictionTopology(Index_type NE, Int_ptr offsets, Int_ptr indices);
+
 } // end namespace apps
 } // end namespace rajaperf
 
