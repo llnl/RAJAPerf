@@ -89,6 +89,7 @@
 #include "apps/DIFFUSION3DPA.hpp"
 #include "apps/EDGE3D.hpp"
 #include "apps/ENERGY.hpp"
+#include "apps/ENERGY_FUSED.hpp"
 #include "apps/FEMSWEEP.hpp"
 #include "apps/FIR.hpp"
 #include "apps/INTSC_HEXHEX.hpp"
@@ -99,6 +100,7 @@
 #include "apps/MASS3DPA.hpp"
 #include "apps/MASS3DPA_ATOMIC.hpp"
 #include "apps/MASSVEC3DPA.hpp"
+#include "apps/MASSVEC3DPA_FUSED.hpp"
 #include "apps/MATVEC_3D_STENCIL.hpp"
 #include "apps/NODAL_ACCUMULATION_3D.hpp"
 #include "apps/PRESSURE.hpp"
@@ -250,6 +252,7 @@ static const std::string KernelNames [] =
   std::string("Apps_DIFFUSION3DPA"),
   std::string("Apps_EDGE3D"),
   std::string("Apps_ENERGY"),
+  std::string("Apps_ENERGY_FUSED"),
   std::string("Apps_FEMSWEEP"),
   std::string("Apps_FIR"),
   std::string("Apps_INTSC_HEXHEX"),
@@ -260,6 +263,7 @@ static const std::string KernelNames [] =
   std::string("Apps_MASS3DPA"),
   std::string("Apps_MASS3DPA_ATOMIC"),
   std::string("Apps_MASSVEC3DPA"),
+  std::string("Apps_MASSVEC3DPA_FUSED"),
   std::string("Apps_MATVEC_3D_STENCIL"),
   std::string("Apps_NODAL_ACCUMULATION_3D"),
   std::string("Apps_PRESSURE"),
@@ -1185,6 +1189,10 @@ KernelBase* getKernelObject(KernelID kid,
        kernel = new apps::ENERGY(run_params);
        break;
     }
+    case Apps_ENERGY_FUSED : {
+       kernel = new apps::ENERGY_FUSED(run_params);
+       break;
+    }
     case Apps_FEMSWEEP : {
        kernel = new apps::FEMSWEEP(run_params);
        break;
@@ -1223,6 +1231,10 @@ KernelBase* getKernelObject(KernelID kid,
     }    
     case Apps_MASSVEC3DPA : {
        kernel = new apps::MASSVEC3DPA(run_params);
+       break;
+    }
+    case Apps_MASSVEC3DPA_FUSED : {
+       kernel = new apps::MASSVEC3DPA_FUSED(run_params);
        break;
     }
     case Apps_MATVEC_3D_STENCIL : {
