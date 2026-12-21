@@ -445,10 +445,13 @@ RAJA_INLINE Int_type intsc24_hex
     Int_type shn4 = clip_polygon_ge
         ( rx, ry, rz, true, 0.0, shn3 ) ;
 
-    Real_type sx[24] ;
-    Real_ptr sy = sx + 8 ;
-    Real_ptr sz = sy + 8 ;
-    for ( Index_type jj = 0 ; jj < shn4 ; ++jj ) {
+    //  Save the clipped polygon for the central-polygon pass. The copy uses a
+    //  compile-time trip count (entries past shn4 are copied but never read)
+    //  so the saved values can stay in registers instead of a run-time-indexed
+    //  local array in scratch memory.  shn4 <= 8 (a triangle clipped by four
+    //  planes), the original layout's limit.
+    Real_type sx[8], sy[8], sz[8] ;
+    for ( Index_type jj = 0 ; jj < 8 ; ++jj ) {
       sx[jj] = rx[jj] ;   sy[jj] = ry[jj] ;  sz[jj] = rz[jj] ;
     }
 
@@ -477,7 +480,7 @@ RAJA_INLINE Int_type intsc24_hex
       sumz += asumz * det ;
     }
 
-    for ( Index_type jj = 0 ; jj < shn4 ; ++jj ) {
+    for ( Index_type jj = 0 ; jj < 8 ; ++jj ) {
       rx[jj] = sx[jj] ;   ry[jj] = sy[jj] ;  rz[jj] = sz[jj] ;
     }
 
