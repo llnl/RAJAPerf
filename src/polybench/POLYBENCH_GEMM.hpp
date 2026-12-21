@@ -128,7 +128,7 @@ private:
 
   Index_type m_ni_default;
   Index_type m_nj_default;
-  Index_type m_nk_default;
+  double m_nk_ratio;
 
   Index_type m_ni;
   Index_type m_nj;
