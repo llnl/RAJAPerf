@@ -77,6 +77,8 @@ blt_add_executable(
   apps/LTIMES_NOVIEW-OMPTarget.cpp
   apps/MASS3DEA.cpp
   apps/MASS3DEA-Seq.cpp
+  apps/MASS3DEA_SUMFACT.cpp
+  apps/MASS3DEA_SUMFACT-Seq.cpp
   apps/MASS3DPA.cpp
   apps/MASS3DPA-Seq.cpp
   apps/MASS3DPA_ATOMIC.cpp

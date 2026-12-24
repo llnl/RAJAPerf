@@ -96,6 +96,7 @@
 #include "apps/LTIMES.hpp"
 #include "apps/LTIMES_NOVIEW.hpp"
 #include "apps/MASS3DEA.hpp"
+#include "apps/MASS3DEA_SUMFACT.hpp"
 #include "apps/MASS3DPA.hpp"
 #include "apps/MASS3DPA_ATOMIC.hpp"
 #include "apps/MASSVEC3DPA.hpp"
@@ -257,6 +258,7 @@ static const std::string KernelNames [] =
   std::string("Apps_LTIMES"),
   std::string("Apps_LTIMES_NOVIEW"),
   std::string("Apps_MASS3DEA"),
+  std::string("Apps_MASS3DEA_SUMFACT"),
   std::string("Apps_MASS3DPA"),
   std::string("Apps_MASS3DPA_ATOMIC"),
   std::string("Apps_MASSVEC3DPA"),
@@ -1211,6 +1213,10 @@ KernelBase* getKernelObject(KernelID kid,
     }
     case Apps_MASS3DEA : {
        kernel = new apps::MASS3DEA(run_params);
+       break;
+    }
+    case Apps_MASS3DEA_SUMFACT : {
+       kernel = new apps::MASS3DEA_SUMFACT(run_params);
        break;
     }
     case Apps_MASS3DPA : {

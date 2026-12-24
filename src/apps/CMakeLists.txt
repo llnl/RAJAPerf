@@ -86,6 +86,11 @@ blt_add_library(
           MASS3DEA-Seq.cpp
           MASS3DEA-OMP.cpp
           MASS3DEA-Sycl.cpp
+          MASS3DEA_SUMFACT.cpp
+          MASS3DEA_SUMFACT-Cuda.cpp
+          MASS3DEA_SUMFACT-Hip.cpp
+          MASS3DEA_SUMFACT-Seq.cpp
+          MASS3DEA_SUMFACT-OMP.cpp
           MASS3DPA.cpp
           MASS3DPA-Cuda.cpp
           MASS3DPA-Hip.cpp

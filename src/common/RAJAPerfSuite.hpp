@@ -156,6 +156,7 @@ enum KernelID {
   Apps_LTIMES,
   Apps_LTIMES_NOVIEW,
   Apps_MASS3DEA,
+  Apps_MASS3DEA_SUMFACT,
   Apps_MASS3DPA,
   Apps_MASS3DPA_ATOMIC,  
   Apps_MASSVEC3DPA,
