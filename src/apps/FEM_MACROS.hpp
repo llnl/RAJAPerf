@@ -32,6 +32,20 @@
 
 #define GPU_FOREACH_THREAD_DIRECT(i, k, N)                                     \
   if (const Index_type i = threadIdx.k; i < N)
+
+// Thread-loop constructs selected by the GPU tunings of the MFEM-derived
+// kernels, with one signature: S is the block's compile-time extent in
+// dimension k. Only the compile-time stride loop uses S; the direct form
+// requires N <= S.
+//   runtime_block_stride_loop      -> stride blockDim.k (MFEM_FOREACH_THREAD)
+//   compile_time_block_stride_loop -> stride S          (MFEM_FOREACH_THREAD_STRIDE)
+//   direct                         -> one item per thread (MFEM_FOREACH_THREAD_DIRECT)
+#define GPU_THREAD_LOOP_RUNTIME(i, k, N, S)                                    \
+  GPU_FOREACH_THREAD(i, k, N)
+#define GPU_THREAD_LOOP_COMPILE_TIME(i, k, N, S)                               \
+  GPU_FOREACH_THREAD_INC(i, k, N, S)
+#define GPU_THREAD_LOOP_DIRECT(i, k, N, S)                                     \
+  GPU_FOREACH_THREAD_DIRECT(i, k, N)
 #endif
 
 #if defined(RAJA_ENABLE_SYCL)
