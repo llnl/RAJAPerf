@@ -19,7 +19,8 @@ namespace basic
 {
 
 
-void COPY8::runOpenMPVariant(VariantID vid)
+template < size_t group_size >
+void COPY8::runOpenMPVariantImpl(VariantID vid)
 {
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP)
 
@@ -30,7 +31,7 @@ void COPY8::runOpenMPVariant(VariantID vid)
   COPY8_DATA_SETUP;
 
   auto copy8_lam = [=](Index_type i) {
-                     COPY8_BODY;
+                     COPY8_BODY(group_size);
                    };
 
   switch ( vid ) {
@@ -44,7 +45,7 @@ void COPY8::runOpenMPVariant(VariantID vid)
         RP_CALI_SUBKERNEL_BEGIN("COPY8_1");
         #pragma omp parallel for
         for (Index_type i = ibegin; i < iend; ++i ) {
-          COPY8_BODY;
+          COPY8_BODY(group_size);
         }
         RP_CALI_SUBKERNEL_END("COPY8_1");
 
@@ -103,7 +104,21 @@ void COPY8::runOpenMPVariant(VariantID vid)
 #endif
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(COPY8, OpenMP, Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP)
+
+void COPY8::defineOpenMPVariantTunings()
+{
+  for (VariantID vid : {Base_OpenMP, Lambda_OpenMP, RAJA_OpenMP}) {
+
+    seq_for(group_sizes_type{}, [&](auto group_size) {
+
+      addVariantTuning<&COPY8::runOpenMPVariantImpl<group_size>>(
+          vid, "group_"+std::to_string(group_size));
+
+    });
+
+  }
+
+}
 
 } // end namespace basic
 } // end namespace rajaperf

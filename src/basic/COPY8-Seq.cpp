@@ -19,7 +19,8 @@ namespace basic
 {
 
 
-void COPY8::runSeqVariant(VariantID vid)
+template < size_t group_size >
+void COPY8::runSeqVariantImpl(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
@@ -29,7 +30,7 @@ void COPY8::runSeqVariant(VariantID vid)
 
 #if defined(RUN_RAJA_SEQ)
   auto copy8_lam = [=](Index_type i) {
-                     COPY8_BODY;
+                     COPY8_BODY(group_size);
                    };
 #endif
 
@@ -43,7 +44,7 @@ void COPY8::runSeqVariant(VariantID vid)
 
         RP_CALI_SUBKERNEL_BEGIN("COPY8_1");
         for (Index_type i = ibegin; i < iend; ++i ) {
-          COPY8_BODY;
+          COPY8_BODY(group_size);
         }
         RP_CALI_SUBKERNEL_END("COPY8_1");
 
@@ -100,7 +101,21 @@ void COPY8::runSeqVariant(VariantID vid)
 
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(COPY8, Seq, Base_Seq, Lambda_Seq, RAJA_Seq)
+
+void COPY8::defineSeqVariantTunings()
+{
+  for (VariantID vid : {Base_Seq, Lambda_Seq, RAJA_Seq}) {
+
+    seq_for(group_sizes_type{}, [&](auto group_size) {
+
+      addVariantTuning<&COPY8::runSeqVariantImpl<group_size>>(
+          vid, "group_"+std::to_string(group_size));
+
+    });
+
+  }
+
+}
 
 } // end namespace basic
 } // end namespace rajaperf

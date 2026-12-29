@@ -28,7 +28,8 @@ namespace basic
   const size_t threads_per_team = 256;
 
 
-void COPY8::runOpenMPTargetVariant(VariantID vid)
+template < size_t group_size >
+void COPY8::runOpenMPTargetVariantImpl(VariantID vid)
 {
   const Index_type run_reps = getRunReps();
   const Index_type ibegin = 0;
@@ -47,7 +48,7 @@ void COPY8::runOpenMPTargetVariant(VariantID vid)
                                  y3, y4, y5, y6, y7) device( did )
       #pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = ibegin; i < iend; ++i ) {
-        COPY8_BODY;
+        COPY8_BODY(group_size);
       }
       RP_CALI_SUBKERNEL_END("COPY8_1");
 
@@ -65,7 +66,7 @@ void COPY8::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("COPY8_1");
       RAJA::forall<RAJA::omp_target_parallel_for_exec<threads_per_team>>( res,
         RAJA::RangeSegment(ibegin, iend), [=](Index_type i) {
-        COPY8_BODY;
+        COPY8_BODY(group_size);
       });
       RP_CALI_SUBKERNEL_END("COPY8_1");
 
@@ -77,7 +78,21 @@ void COPY8::runOpenMPTargetVariant(VariantID vid)
   }
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(COPY8, OpenMPTarget, Base_OpenMPTarget, RAJA_OpenMPTarget)
+
+void COPY8::defineOpenMPTargetVariantTunings()
+{
+  for (VariantID vid : {Base_OpenMPTarget, RAJA_OpenMPTarget}) {
+
+    seq_for(group_sizes_type{}, [&](auto group_size) {
+
+      addVariantTuning<&COPY8::runOpenMPTargetVariantImpl<group_size>>(
+          vid, "group_"+std::to_string(group_size));
+
+    });
+
+  }
+
+}
 
 } // end namespace basic
 } // end namespace rajaperf

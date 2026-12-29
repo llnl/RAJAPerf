@@ -52,7 +52,25 @@
 
 // Squash compiler warnings about unused variables
 template < typename ... Ts >
+#if defined(RAJA_ENABLE_CUDA) || defined(RAJA_ENABLE_HIP)
+__host__ __device__
+#endif
 inline void RAJAPERF_UNUSED_VAR(Ts&&...) { }
+
+template < typename ... Ts >
+#if defined(RAJA_ENABLE_CUDA) || defined(RAJA_ENABLE_HIP)
+__host__ __device__
+#endif
+inline void RAJAPERF_UNODRUSED_VAR(Ts&&...) { }
+
+// Work around for when first use of a device lambda capture is in if constexpr
+#if defined(RAJA_ENABLE_CUDA)
+#define RAJAPERF_ODR_USE_IF_CUDA(...) RAJAPERF_UNUSED_VAR(__VA_ARGS__)
+#define RAJAPERF_NONODR_USE_IF_CUDA(...) RAJAPERF_UNODRUSED_VAR(__VA_ARGS__)
+#else
+#define RAJAPERF_ODR_USE_IF_CUDA(...)
+#define RAJAPERF_NONODR_USE_IF_CUDA(...)
+#endif
 
 // Squash compiler warnings about unused arguments
 #define RAJAPERF_UNUSED_ARG(...)

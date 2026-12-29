@@ -23,7 +23,7 @@ namespace basic
 {
 
 
-template < size_t work_group_size >
+template < size_t group_size, size_t work_group_size >
 void COPY8::runSyclVariantImpl(VariantID vid)
 {
   setBlockSize(work_group_size);
@@ -52,7 +52,7 @@ void COPY8::runSyclVariantImpl(VariantID vid)
 
           Index_type i = item.get_global_id(0);
           if (i < iend) {
-            COPY8_BODY;
+            COPY8_BODY(group_size);
           }
 
         });
@@ -71,7 +71,7 @@ void COPY8::runSyclVariantImpl(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("COPY8_1");
       RAJA::forall< RAJA::sycl_exec<work_group_size, true /*async*/> >( res,
         RAJA::RangeSegment(ibegin, iend), [=] (Index_type i) {
-        COPY8_BODY;
+        COPY8_BODY(group_size);
       });
       RP_CALI_SUBKERNEL_END("COPY8_1");
 
@@ -83,7 +83,31 @@ void COPY8::runSyclVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(COPY8, Sycl, Base_SYCL, RAJA_SYCL)
+
+void COPY8::defineSyclVariantTunings()
+{
+  for (VariantID vid : {Base_SYCL, RAJA_SYCL}) {
+
+    seq_for(group_sizes_type{}, [&](auto group_size) {
+
+      seq_for(gpu_block_sizes_type{}, [&](auto work_group_size) {
+
+        if (run_params.numValidGPUBlockSize() == 0u ||
+            run_params.validGPUBlockSize(work_group_size)) {
+
+          addVariantTuning<&COPY8::runSyclVariantImpl<group_size, work_group_size>>(
+              vid, "group_"+std::to_string(group_size)+
+                   "_block_"+std::to_string(work_group_size));
+
+        }
+
+      });
+
+    });
+
+  }
+
+}
 
 } // end namespace basic
 } // end namespace rajaperf

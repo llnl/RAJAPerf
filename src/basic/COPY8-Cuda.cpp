@@ -22,7 +22,7 @@ namespace rajaperf
 namespace basic
 {
 
-template < size_t block_size >
+template < size_t group_size, size_t block_size >
 __launch_bounds__(block_size)
 __global__ void copy8(Real_ptr y0, Real_ptr y1, Real_ptr y2, Real_ptr y3,
                       Real_ptr y4, Real_ptr y5, Real_ptr y6, Real_ptr y7,
@@ -32,12 +32,12 @@ __global__ void copy8(Real_ptr y0, Real_ptr y1, Real_ptr y2, Real_ptr y3,
 {
    Index_type i = blockIdx.x * block_size + threadIdx.x;
    if (i < iend) {
-     COPY8_BODY;
+     COPY8_BODY(group_size);
    }
 }
 
 
-template < size_t block_size >
+template < size_t group_size, size_t block_size >
 void COPY8::runCudaVariantImpl(VariantID vid)
 {
   setBlockSize(block_size);
@@ -60,7 +60,7 @@ void COPY8::runCudaVariantImpl(VariantID vid)
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
       constexpr size_t shmem = 0;
 
-      RPlaunchCudaKernel( (copy8<block_size>),
+      RPlaunchCudaKernel( (copy8<group_size, block_size>),
                           grid_size, block_size,
                           shmem, res.get_stream(),
                           y0, y1, y2, y3, y4, y5, y6, y7,
@@ -79,7 +79,7 @@ void COPY8::runCudaVariantImpl(VariantID vid)
 
       RP_CALI_SUBKERNEL_BEGIN("COPY8_1");
       auto copy8_lambda = [=] __device__ (Index_type i) {
-        COPY8_BODY;
+        COPY8_BODY(group_size);
       }; 
 
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
@@ -104,7 +104,7 @@ void COPY8::runCudaVariantImpl(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("COPY8_1");
       RAJA::forall< RAJA::cuda_exec<block_size, true /*async*/> >( res,
         RAJA::RangeSegment(ibegin, iend), [=] __device__ (Index_type i) {
-        COPY8_BODY;
+        COPY8_BODY(group_size);
       });
       RP_CALI_SUBKERNEL_END("COPY8_1");
 
@@ -116,7 +116,31 @@ void COPY8::runCudaVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(COPY8, Cuda, Base_CUDA, Lambda_CUDA, RAJA_CUDA)
+
+void COPY8::defineCudaVariantTunings()
+{
+  for (VariantID vid : {Base_CUDA, Lambda_CUDA, RAJA_CUDA}) {
+
+    seq_for(group_sizes_type{}, [&](auto group_size) {
+
+      seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
+
+        if (run_params.numValidGPUBlockSize() == 0u ||
+            run_params.validGPUBlockSize(block_size)) {
+
+          addVariantTuning<&COPY8::runCudaVariantImpl<group_size, block_size>>(
+              vid, "group_"+std::to_string(group_size)+
+                   "_block_"+std::to_string(block_size));
+
+        }
+
+      });
+
+    });
+
+  }
+
+}
 
 } // end namespace basic
 } // end namespace rajaperf
