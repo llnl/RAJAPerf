@@ -16,6 +16,20 @@ blt_add_library(
           ARRAY_OF_PTRS-OMP.cpp
           ARRAY_OF_PTRS-OMPTarget.cpp
           ARRAY_OF_PTRS-Sycl.cpp
+          COPY2.cpp
+          COPY2-Seq.cpp
+          COPY2-Hip.cpp
+          COPY2-Cuda.cpp
+          COPY2-OMP.cpp
+          COPY2-OMPTarget.cpp
+          COPY2-Sycl.cpp
+          COPY4.cpp
+          COPY4-Seq.cpp
+          COPY4-Hip.cpp
+          COPY4-Cuda.cpp
+          COPY4-OMP.cpp
+          COPY4-OMPTarget.cpp
+          COPY4-Sycl.cpp
           COPY8.cpp
           COPY8-Seq.cpp
           COPY8-Hip.cpp

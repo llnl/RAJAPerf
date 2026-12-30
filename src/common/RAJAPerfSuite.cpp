@@ -19,6 +19,8 @@
 // Basic kernels...
 //
 #include "basic/ARRAY_OF_PTRS.hpp"
+#include "basic/COPY2.hpp"
+#include "basic/COPY4.hpp"
 #include "basic/COPY8.hpp"
 #include "basic/DAXPY.hpp"
 #include "basic/DAXPY_ATOMIC.hpp"
@@ -180,6 +182,8 @@ static const std::string KernelNames [] =
 // Basic kernels...
 //
   std::string("Basic_ARRAY_OF_PTRS"),
+  std::string("Basic_COPY2"),
+  std::string("Basic_COPY4"),
   std::string("Basic_COPY8"),
   std::string("Basic_DAXPY"),
   std::string("Basic_DAXPY_ATOMIC"),
@@ -950,6 +954,14 @@ KernelBase* getKernelObject(KernelID kid,
     //
     case Basic_ARRAY_OF_PTRS : {
        kernel = new basic::ARRAY_OF_PTRS(run_params);
+       break;
+    }
+    case Basic_COPY2 : {
+       kernel = new basic::COPY2(run_params);
+       break;
+    }
+    case Basic_COPY4 : {
+       kernel = new basic::COPY4(run_params);
        break;
     }
     case Basic_COPY8 : {

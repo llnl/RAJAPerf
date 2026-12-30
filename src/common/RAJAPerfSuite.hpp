@@ -79,6 +79,8 @@ enum KernelID {
 // Basic kernels...
 //
   Basic_ARRAY_OF_PTRS = 0,
+  Basic_COPY2,
+  Basic_COPY4,
   Basic_COPY8,
   Basic_DAXPY,
   Basic_DAXPY_ATOMIC,

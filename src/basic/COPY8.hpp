@@ -150,9 +150,9 @@ public:
   template < size_t group_size >
   void runOpenMPTargetVariantImpl(VariantID vid);
 
-  template < size_t group_size, size_t block_size >
+  template < size_t group_size, size_t block_size, typename MappingHelper >
   void runCudaVariantImpl(VariantID vid);
-  template < size_t group_size, size_t block_size >
+  template < size_t group_size, size_t block_size, typename MappingHelper >
   void runHipVariantImpl(VariantID vid);
   template < size_t group_size, size_t work_group_size >
   void runSyclVariantImpl(VariantID vid);

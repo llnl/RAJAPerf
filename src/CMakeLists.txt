@@ -101,6 +101,12 @@ blt_add_executable(
   basic/ARRAY_OF_PTRS.cpp
   basic/ARRAY_OF_PTRS-Seq.cpp
   basic/ARRAY_OF_PTRS-OMPTarget.cpp
+  basic/COPY2.cpp
+  basic/COPY2-Seq.cpp
+  basic/COPY2-OMPTarget.cpp
+  basic/COPY4.cpp
+  basic/COPY4-Seq.cpp
+  basic/COPY4-OMPTarget.cpp
   basic/COPY8.cpp
   basic/COPY8-Seq.cpp
   basic/COPY8-OMPTarget.cpp

@@ -33,8 +33,20 @@ __global__ void copy(Real_ptr c, Real_ptr a,
   }
 }
 
-
 template < size_t block_size >
+__launch_bounds__(block_size)
+__global__ void copy_grid_stride(Real_ptr c, Real_ptr a,
+      Index_type iend)
+{
+   Index_type i = blockIdx.x * block_size + threadIdx.x;
+   Index_type grid_stride = gridDim.x * block_size;
+   for (; i < iend; i += grid_stride) {
+     COPY_BODY;
+   }
+}
+
+
+template < size_t block_size, typename MappingHelper >
 void COPY::runHipVariantImpl(VariantID vid)
 {
   setBlockSize(block_size);
@@ -49,15 +61,23 @@ void COPY::runHipVariantImpl(VariantID vid)
 
   if ( vid == Base_HIP ) {
 
+    auto func = MappingHelper::direct
+        ? &copy<block_size>
+        : &copy_grid_stride<block_size>;
+
+    constexpr size_t shmem = 0;
+    const size_t max_grid_size = RAJAPERF_HIP_GET_MAX_BLOCKS(
+        MappingHelper, func, block_size, shmem);
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("COPY_1");
-      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
-      constexpr size_t shmem = 0;
+      const size_t normal_grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
+      const size_t grid_size = std::min(normal_grid_size, max_grid_size);
 
-      RPlaunchHipKernel( (copy<block_size>),
+      RPlaunchHipKernel( func,
                          grid_size, block_size,
                          shmem, res.get_stream(),
                          c, a, iend );
@@ -68,20 +88,27 @@ void COPY::runHipVariantImpl(VariantID vid)
 
   } else if ( vid == Lambda_HIP ) {
 
+    auto copy_lambda = [=] __device__ (Index_type i) {
+      COPY_BODY;
+    };
+
+    auto func = MappingHelper::direct
+        ? &lambda_hip_forall<block_size, decltype(copy_lambda)>
+        : &lambda_hip_forall_grid_stride<block_size, decltype(copy_lambda)>;
+
+    constexpr size_t shmem = 0;
+    const size_t max_grid_size = RAJAPERF_HIP_GET_MAX_BLOCKS(
+        MappingHelper, func, block_size, shmem);
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("COPY_1");
-      auto copy_lambda = [=] __device__ (Index_type i) {
-        COPY_BODY;
-      };
+      const size_t normal_grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
+      const size_t grid_size = std::min(normal_grid_size, max_grid_size);
 
-      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
-      constexpr size_t shmem = 0;
-
-      RPlaunchHipKernel( (lambda_hip_forall<block_size,
-                                            decltype(copy_lambda)>),
+      RPlaunchHipKernel( func,
                          grid_size, block_size,
                          shmem, res.get_stream(),
                          ibegin, iend, copy_lambda );
@@ -92,12 +119,16 @@ void COPY::runHipVariantImpl(VariantID vid)
 
   } else if ( vid == RAJA_HIP ) {
 
+    using exec_policy = std::conditional_t<MappingHelper::direct,
+        RAJA::hip_exec<block_size, true /*async*/>,
+        RAJA::hip_exec_occ_calc<block_size, true /*async*/>>;
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("COPY_1");
-      RAJA::forall< RAJA::hip_exec<block_size, true /*async*/> >( res,
+      RAJA::forall< exec_policy >( res,
         RAJA::RangeSegment(ibegin, iend), [=] __device__ (Index_type i) {
         COPY_BODY;
       });
@@ -111,7 +142,34 @@ void COPY::runHipVariantImpl(VariantID vid)
   }
 }
 
-RAJAPERF_GPU_BLOCK_SIZE_TUNING_DEFINE_BOILERPLATE(COPY, Hip, Base_HIP, Lambda_HIP, RAJA_HIP)
+
+void COPY::defineHipVariantTunings()
+{
+
+  for (VariantID vid : {Base_HIP, Lambda_HIP, RAJA_HIP}) {
+
+    seq_for(gpu_block_sizes_type{}, [&](auto block_size) {
+
+      if (run_params.numValidGPUBlockSize() == 0u ||
+          run_params.validGPUBlockSize(block_size)) {
+
+        seq_for(gpu_mapping::forall_helpers{}, [&](auto mapping_helper) {
+
+          addVariantTuning<&COPY::runHipVariantImpl<
+                               decltype(block_size){},
+                               decltype(mapping_helper)>>(
+              vid, decltype(mapping_helper)::get_name()+"_"+
+                     std::to_string(block_size));
+
+        });
+
+      }
+
+    });
+
+  }
+
+}
 
 } // end namespace stream
 } // end namespace rajaperf
